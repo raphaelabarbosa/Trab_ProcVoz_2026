@@ -1,0 +1,57 @@
+const TOKEN_KEY = "bookclub_token";
+
+export const session = {
+  get token() { return localStorage.getItem(TOKEN_KEY); },
+  set token(value) {
+    if (value) localStorage.setItem(TOKEN_KEY, value);
+    else localStorage.removeItem(TOKEN_KEY);
+  },
+  clear() { localStorage.removeItem(TOKEN_KEY); },
+};
+
+export async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (session.token) headers.set("Authorization", `Bearer ${session.token}`);
+
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 204) return null;
+
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json") ? await response.json() : await response.text();
+  if (!response.ok) {
+    if (response.status === 401) {
+      session.clear();
+      window.dispatchEvent(new CustomEvent("bookclub:auth-expired"));
+    }
+    const message = data?.detail || data?.message || `Erro ${response.status}`;
+    throw new Error(Array.isArray(message) ? message.map((x) => x.msg).join("; ") : message);
+  }
+  return data;
+}
+
+export const endpoints = {
+  themes: () => api("/api/books/themes"),
+  books: (params = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== "" && value != null));
+    return api(`/api/books${qs.size ? `?${qs}` : ""}`);
+  },
+  searchExternalBooks: (query, limit = 18) => api(`/api/books/external/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+  importExternalBook: (book) => api("/api/books/external/import", { method: "POST", body: JSON.stringify(book) }),
+  login: (payload) => api("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
+  register: (payload) => api("/api/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  me: () => api("/api/users/me"),
+  updateProfile: (payload) => api("/api/users/me/profile", { method: "PUT", body: JSON.stringify(payload) }),
+  readBooks: (themeId = "") => api(`/api/users/me/read-books${themeId ? `?theme_id=${themeId}` : ""}`),
+  addReadBook: (bookId) => api(`/api/users/me/read-books/${bookId}`, { method: "POST" }),
+  removeReadBook: (bookId) => api(`/api/users/me/read-books/${bookId}`, { method: "DELETE" }),
+  groups: () => api("/api/groups"),
+  createGroup: (payload) => api("/api/groups", { method: "POST", body: JSON.stringify(payload) }),
+  joinByCode: (inviteCode) => api("/api/groups/join", { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
+  joinGroup: (groupId, inviteCode = null) => api(`/api/groups/${groupId}/join`, { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
+  group: (groupId) => api(`/api/groups/${groupId}`),
+  previewSelection: (groupId) => api(`/api/groups/${groupId}/selection-preview`),
+  selectCycle: (groupId, cycleKey = null, bookId = null) => api(`/api/groups/${groupId}/cycles`, { method: "POST", body: JSON.stringify({ cycle_key: cycleKey, book_id: bookId }) }),
+  updateProgress: (groupId, currentPage) => api(`/api/groups/${groupId}/progress`, { method: "PUT", body: JSON.stringify({ current_page: Number(currentPage) }) }),
+};
+

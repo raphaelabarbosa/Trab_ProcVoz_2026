@@ -1,8 +1,15 @@
-# Documentação do Projeto
+# Documentação acadêmica
 
-Este diretório reúne os materiais do trabalho de Processamento de Voz.
+Esta pasta fica reservada ao material acadêmico do trabalho.
 
 ## Arquivos
 
-- [relatorio.md](./relatorio.md)
-- [slide.md](./slide.md) 
+- `relatorio.md`: conteúdo do relatório.
+- `slide.md`: conteúdo da apresentação.
+
+A documentação técnica foi colocada junto da área correspondente:
+
+- API, arquitetura e regras de negócio: `backend/`.
+- Banco e estratégia de catálogo: `database/`.
+- Interface: `frontend/`.
+- Testes: `tests/`.

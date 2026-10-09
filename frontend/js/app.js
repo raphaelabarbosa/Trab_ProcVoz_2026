@@ -1,0 +1,446 @@
+import { endpoints, session } from "./api.js";
+import { resetPrivateState, state } from "./state.js";
+import { closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js";
+import { authView } from "./views/auth.js";
+import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js";
+import { groupView } from "./views/group.js";
+import { profileView } from "./views/profile.js";
+
+
+const app = document.querySelector("#app");
+let externalAutocompleteTimer = null;
+let externalAutocompleteRequest = 0;
+let externalAutocompleteBooks = [];
+
+
+function clearExternalAutocomplete(input = document.querySelector("[data-external-search-input]")) {
+  const list = document.querySelector("[data-book-autocomplete]");
+  externalAutocompleteBooks = [];
+  if (list) {
+    list.hidden = true;
+    list.innerHTML = "";
+  }
+  if (input) input.setAttribute("aria-expanded", "false");
+}
+
+
+async function updateExternalAutocomplete(input) {
+  const query = input.value.trim();
+  if (query.length < 2) {
+    clearExternalAutocomplete(input);
+    return;
+  }
+
+  const requestId = ++externalAutocompleteRequest;
+  const list = input.closest(".catalog-search-field")?.querySelector("[data-book-autocomplete]");
+  if (!list) return;
+
+  list.hidden = false;
+  list.innerHTML = `<div class="autocomplete-status small muted">Buscando sugestões…</div>`;
+  input.setAttribute("aria-expanded", "true");
+
+  try {
+    const books = await endpoints.searchExternalBooks(query, 8);
+    if (requestId !== externalAutocompleteRequest || !input.isConnected || input.value.trim() !== query) return;
+
+    externalAutocompleteBooks = books;
+    if (!books.length) {
+      list.innerHTML = `<div class="autocomplete-status small muted">Nenhuma sugestão encontrada.</div>`;
+      return;
+    }
+
+    list.innerHTML = books.map((book, index) => `
+      <button class="autocomplete-book" type="button" role="option" data-book-autocomplete-index="${index}">
+        <span class="autocomplete-book-title">${escapeHtml(book.title)}</span>
+        <span class="autocomplete-book-meta">${escapeHtml(book.author)}${book.first_publish_year ? ` • ${escapeHtml(book.first_publish_year)}` : ""}</span>
+      </button>`).join("");
+  } catch {
+    if (requestId !== externalAutocompleteRequest || !input.isConnected) return;
+    list.innerHTML = `<div class="autocomplete-status small muted">Não foi possível carregar sugestões agora.</div>`;
+  }
+}
+
+
+function route() {
+  const raw = location.hash.replace(/^#\/?/, "");
+  const [first = "", second = ""] = raw.split("/");
+  if (first === "clubs") return { name: "clubs" };
+  if (first === "profile") return { name: "profile" };
+  if (first === "group" && Number(second)) return { name: "group", id: Number(second) };
+  return { name: "home" };
+}
+
+
+async function loadPrivateSummary() {
+  state.groups = await endpoints.groups();
+}
+
+
+function renderAuth() {
+  app.innerHTML = authView({ mode: state.authMode, themes: state.themes, books: state.books });
+}
+
+
+function renderDashboard(clubsOnly = false) {
+  app.innerHTML = shell({
+    user: state.user,
+    active: clubsOnly ? "groups" : "home",
+    content: dashboardView({
+      user: state.user,
+      groups: state.groups,
+      books: state.books,
+      externalBooks: state.externalBooks,
+      externalQuery: state.externalQuery,
+      clubsOnly,
+    }),
+  });
+}
+
+
+function renderGroup() {
+  app.innerHTML = shell({
+    user: state.user,
+    active: "groups",
+    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview }),
+  });
+}
+
+
+function renderProfile() {
+  const selectedTheme = state.themes.find((theme) => String(theme.id) === String(state.profileFilterThemeId));
+  const filtered = selectedTheme
+    ? state.readBooks.filter((book) => book.themes.includes(selectedTheme.name))
+    : state.readBooks;
+  app.innerHTML = shell({
+    user: state.user,
+    active: "profile",
+    content: profileView({
+      user: state.user,
+      themes: state.themes,
+      readBooks: filtered,
+      allReadBooks: state.readBooks,
+      catalogBooks: state.books,
+      filterThemeId: state.profileFilterThemeId,
+    }),
+  });
+}
+
+
+async function renderRoute() {
+  if (!state.user) {
+    renderAuth();
+    return;
+  }
+
+  const current = route();
+  try {
+    if (current.name === "home") {
+      renderDashboard(false);
+      return;
+    }
+    if (current.name === "clubs") {
+      renderDashboard(true);
+      return;
+    }
+    if (current.name === "profile") {
+      app.innerHTML = shell({ user: state.user, active: "profile", content: loading() });
+      state.readBooks = await endpoints.readBooks();
+      renderProfile();
+      return;
+    }
+    if (current.name === "group") {
+      app.innerHTML = shell({ user: state.user, active: "groups", content: loading() });
+      state.currentGroup = await endpoints.group(current.id);
+      state.selectionPreview = null;
+      renderGroup();
+    }
+  } catch (error) {
+    toast(error.message, "error");
+    if (current.name === "group") location.hash = "#/clubs";
+  }
+}
+
+
+async function bootstrap() {
+  app.innerHTML = loading();
+  try {
+    [state.themes, state.books] = await Promise.all([endpoints.themes(), endpoints.books()]);
+    if (session.token) {
+      try {
+        state.user = await endpoints.me();
+        await loadPrivateSummary();
+      } catch {
+        session.clear();
+        resetPrivateState();
+      }
+    }
+  } catch (error) {
+    app.innerHTML = `<div class="loading"><div class="card"><h2>Não foi possível iniciar o BookClub</h2><p class="muted">${error.message}</p><p class="small">Confira se o backend FastAPI está ativo.</p></div></div>`;
+    return;
+  }
+  await renderRoute();
+}
+
+
+document.addEventListener("click", async (event) => {
+  const autocompleteOption = event.target.closest("[data-book-autocomplete-index]");
+  if (autocompleteOption) {
+    const book = externalAutocompleteBooks[Number(autocompleteOption.dataset.bookAutocompleteIndex)];
+    const input = document.querySelector("[data-external-search-input]");
+    const form = input?.closest("form[data-form='external-search']");
+    if (book && input && form) {
+      input.value = book.title;
+      clearExternalAutocomplete(input);
+      form.requestSubmit();
+    }
+    return;
+  }
+
+  const nav = event.target.closest("[data-nav]");
+  if (nav) {
+    location.hash = nav.dataset.nav;
+    return;
+  }
+
+  const open = event.target.closest("[data-open-group]");
+  if (open) {
+    location.hash = `#/group/${open.dataset.openGroup}`;
+    return;
+  }
+
+  const join = event.target.closest("[data-join-group]");
+  if (join) {
+    try {
+      const group = await endpoints.joinGroup(Number(join.dataset.joinGroup));
+      await loadPrivateSummary();
+      toast("Você entrou no clube.");
+      location.hash = `#/group/${group.id}`;
+    } catch (error) { toast(error.message, "error"); }
+    return;
+  }
+
+  const removeRead = event.target.closest("[data-remove-read-book]");
+  if (removeRead) {
+    try {
+      await endpoints.removeReadBook(Number(removeRead.dataset.removeReadBook));
+      state.readBooks = await endpoints.readBooks();
+      renderProfile();
+      toast("Livro removido do histórico.");
+    } catch (error) { toast(error.message, "error"); }
+    return;
+  }
+
+  const importBook = event.target.closest("[data-import-book]");
+  if (importBook) {
+    const index = Number(importBook.dataset.importBook);
+    const book = state.externalBooks[index];
+    if (!book) return;
+    try {
+      importBook.disabled = true;
+      const imported = await endpoints.importExternalBook(book);
+      state.books = await endpoints.books();
+      state.externalBooks[index] = {
+        ...book,
+        already_imported: true,
+        local_book_id: imported.id,
+      };
+      renderDashboard(false);
+      toast(imported.created ? "Livro adicionado ao catálogo." : "Esse livro já estava no catálogo.");
+    } catch (error) {
+      importBook.disabled = false;
+      toast(error.message, "error");
+    }
+    return;
+  }
+
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  if (!action) return;
+
+  if (action === "toggle-auth") {
+    state.authMode = state.authMode === "login" ? "register" : "login";
+    renderAuth();
+  } else if (action === "logout") {
+    session.clear();
+    resetPrivateState();
+    location.hash = "#/";
+    renderAuth();
+  } else if (action === "create-group") {
+    modal(createGroupModal(state.themes));
+  } else if (action === "join-code") {
+    modal(joinCodeModal());
+  } else if (action === "close-modal") {
+    closeModal();
+  } else if (action === "preview-selection" && state.currentGroup) {
+    try {
+      state.selectionPreview = await endpoints.previewSelection(state.currentGroup.id);
+      renderGroup();
+    } catch (error) { toast(error.message, "error"); }
+  } else if (action === "select-cycle" && state.currentGroup) {
+    try {
+      await endpoints.selectCycle(state.currentGroup.id);
+      state.currentGroup = await endpoints.group(state.currentGroup.id);
+      state.selectionPreview = null;
+      renderGroup();
+      toast("Livro do ciclo definido.");
+    } catch (error) { toast(error.message, "error"); }
+  }
+});
+
+
+document.addEventListener("input", (event) => {
+  const input = event.target.closest("[data-external-search-input]");
+  if (!input) return;
+
+  clearTimeout(externalAutocompleteTimer);
+  if (input.value.trim().length < 2) {
+    externalAutocompleteRequest += 1;
+    clearExternalAutocomplete(input);
+    return;
+  }
+
+  externalAutocompleteTimer = setTimeout(() => updateExternalAutocomplete(input), 350);
+});
+
+
+document.addEventListener("focusout", (event) => {
+  if (!event.target.matches("[data-external-search-input]")) return;
+  setTimeout(() => {
+    const active = document.activeElement;
+    if (!active?.closest?.("[data-book-autocomplete]")) clearExternalAutocomplete(event.target);
+  }, 120);
+});
+
+
+document.addEventListener("change", (event) => {
+  if (event.target.matches("[data-theme-mode]")) {
+    const fixed = document.querySelector("[data-fixed-theme]");
+    if (fixed) fixed.hidden = event.target.value !== "fixed";
+  }
+  if (event.target.matches("[data-read-filter]")) {
+    state.profileFilterThemeId = event.target.value;
+    renderProfile();
+  }
+});
+
+document.addEventListener("error", (event) => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.matches("[data-book-cover]")) return;
+  image.hidden = true;
+  const fallback = image.nextElementSibling;
+  if (fallback) fallback.hidden = false;
+}, true);
+
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-form]");
+  if (!form) return;
+  event.preventDefault();
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  const data = new FormData(form);
+
+  try {
+    switch (form.dataset.form) {
+      case "auth": {
+        const wasRegister = state.authMode === "register";
+        const payload = { email: data.get("email"), password: data.get("password") };
+        const result = wasRegister
+          ? await endpoints.register({
+              ...payload,
+              name: data.get("name"),
+              theme_ids: data.getAll("theme_ids").map(Number),
+              read_book_ids: data.getAll("read_book_ids").map(Number),
+            })
+          : await endpoints.login(payload);
+        session.token = result.token;
+        state.user = await endpoints.me();
+        await loadPrivateSummary();
+        state.authMode = "login";
+        location.hash = "#/";
+        await renderRoute();
+        toast(wasRegister ? "Conta criada." : "Login realizado.");
+        break;
+      }
+      case "create-group": {
+        const mode = data.get("theme_mode");
+        const group = await endpoints.createGroup({
+          name: data.get("name"),
+          description: data.get("description"),
+          visibility: data.get("visibility"),
+          theme_mode: mode,
+          fixed_theme_id: mode === "fixed" ? Number(data.get("fixed_theme_id")) : null,
+        });
+        closeModal();
+        await loadPrivateSummary();
+        location.hash = `#/group/${group.id}`;
+        toast("Clube criado.");
+        break;
+      }
+      case "join-code": {
+        const group = await endpoints.joinByCode(data.get("invite_code"));
+        closeModal();
+        await loadPrivateSummary();
+        location.hash = `#/group/${group.id}`;
+        toast("Você entrou no clube.");
+        break;
+      }
+      case "progress": {
+        const groupId = state.currentGroup.id;
+        await endpoints.updateProgress(groupId, data.get("current_page"));
+        state.currentGroup = await endpoints.group(groupId);
+        renderGroup();
+        toast("Progresso atualizado.");
+        break;
+      }
+      case "profile": {
+        state.user = await endpoints.updateProfile({
+          name: data.get("name"),
+          theme_ids: data.getAll("theme_ids").map(Number),
+        });
+        renderProfile();
+        toast("Perfil salvo.");
+        break;
+      }
+      case "add-read-book": {
+        const bookId = Number(data.get("book_id"));
+        await endpoints.addReadBook(bookId);
+        state.readBooks = await endpoints.readBooks();
+        renderProfile();
+        toast("Livro adicionado ao histórico.");
+        break;
+      }
+      case "manual-cycle": {
+        const bookId = Number(data.get("book_id"));
+        await endpoints.selectCycle(state.currentGroup.id, null, bookId);
+        state.currentGroup = await endpoints.group(state.currentGroup.id);
+        state.selectionPreview = null;
+        renderGroup();
+        toast("Livro definido pelo host.");
+        break;
+      }
+      case "external-search": {
+        const query = String(data.get("q") || "").trim();
+        state.externalQuery = query;
+        state.externalBooks = await endpoints.searchExternalBooks(query);
+        renderDashboard(false);
+        if (!state.externalBooks.length) toast("Nenhum livro com páginas válidas foi encontrado.", "error");
+        break;
+      }
+    }
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    if (submit?.isConnected) submit.disabled = false;
+  }
+});
+
+
+window.addEventListener("hashchange", renderRoute);
+window.addEventListener("bookclub:auth-expired", () => {
+  resetPrivateState();
+  renderAuth();
+  toast("Sua sessão expirou. Entre novamente.", "error");
+});
+
+bootstrap();
+
