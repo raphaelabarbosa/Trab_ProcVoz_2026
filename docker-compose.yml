@@ -3,24 +3,27 @@ services:
     image: mysql:8
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
       MYSQL_DATABASE: book_club
-      MYSQL_USER: bookclub_app
-      MYSQL_PASSWORD: app123
+      MYSQL_USER: ${MYSQL_USER:-bookclub_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-app123}
     volumes:
       - db_data:/var/lib/mysql
-      - ./init:/docker-entrypoint-initdb.d
+      - ./init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root123}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      start_period: 90s
+      retries: 18
 
   api:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: mysql+pymysql://bookclub_app:app123@db:3306/book_club
+      DATABASE_URL: mysql://${MYSQL_USER:-bookclub_app}:${MYSQL_PASSWORD:-app123}@db:3306/book_club
     depends_on:
       db:
         condition: service_healthy

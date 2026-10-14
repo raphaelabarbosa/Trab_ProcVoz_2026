@@ -3,14 +3,8 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from database.init_db import initialize
-
-from .config import DATABASE_PATH, FRONTEND_DIR
+from .core.config import FRONTEND_DIR
 from .routers import auth, books, groups, users
-
-
-if not DATABASE_PATH.exists():
-    initialize()
 
 
 app = FastAPI(

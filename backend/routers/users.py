@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-import sqlite3
-
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from ..db import get_db
-from ..deps import current_user
-from ..schemas import ProfileUpdateInput
+from ..core.database import DatabaseConnection, get_db
+from ..core.dependencies import current_user
+from ..schemas.schemas import ProfileUpdateInput
 
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 
-def _profile(conn: sqlite3.Connection, user: sqlite3.Row) -> dict:
+def _profile(conn: DatabaseConnection, user: dict) -> dict:
     themes = [
         dict(row)
         for row in conn.execute(
@@ -30,8 +28,8 @@ def _profile(conn: sqlite3.Connection, user: sqlite3.Row) -> dict:
 
 @router.get("/me")
 def me(
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     return _profile(conn, user)
 
@@ -39,8 +37,8 @@ def me(
 @router.put("/me/profile")
 def update_profile(
     payload: ProfileUpdateInput,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     conn.execute("UPDATE users SET name=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (payload.name.strip(), user["id"]))
     conn.execute("DELETE FROM user_theme_preferences WHERE user_id=?", (user["id"],))
@@ -61,8 +59,8 @@ def update_profile(
 @router.get("/me/read-books")
 def read_books(
     theme_id: int | None = None,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> list[dict]:
     theme_filter = "AND EXISTS (SELECT 1 FROM book_themes bx WHERE bx.book_id=b.id AND bx.theme_id=?)" if theme_id else ""
     args: list[object] = [user["id"]]
@@ -70,13 +68,13 @@ def read_books(
         args.append(theme_id)
     rows = conn.execute(
         f"""
-        SELECT b.*, urb.finished_at, GROUP_CONCAT(DISTINCT t.name) AS themes
+        SELECT b.*, urb.finished_at,
+               (SELECT GROUP_CONCAT(DISTINCT t.name)
+                FROM book_themes bt JOIN themes t ON t.id=bt.theme_id
+                WHERE bt.book_id=b.id) AS themes
         FROM user_read_books urb
         JOIN books b ON b.id=urb.book_id
-        LEFT JOIN book_themes bt ON bt.book_id=b.id
-        LEFT JOIN themes t ON t.id=bt.theme_id
         WHERE urb.user_id=? {theme_filter}
-        GROUP BY b.id, urb.finished_at
         ORDER BY COALESCE(urb.finished_at, '' ) DESC, b.title
         """,
         args,
@@ -92,13 +90,16 @@ def read_books(
 @router.post("/me/read-books/{book_id}", status_code=status.HTTP_201_CREATED)
 def add_read_book(
     book_id: int,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     if not conn.execute("SELECT 1 FROM books WHERE id=?", (book_id,)).fetchone():
         raise HTTPException(status_code=404, detail="Livro não encontrado.")
     conn.execute(
-        "INSERT OR REPLACE INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, DATE('now'))",
+        """
+        INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, CURRENT_DATE)
+        ON DUPLICATE KEY UPDATE finished_at=CURRENT_DATE
+        """,
         (user["id"], book_id),
     )
     conn.commit()
@@ -108,8 +109,8 @@ def add_read_book(
 @router.delete("/me/read-books/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_read_book(
     book_id: int,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> Response:
     conn.execute("DELETE FROM user_read_books WHERE user_id=? AND book_id=?", (user["id"], book_id))
     conn.commit()

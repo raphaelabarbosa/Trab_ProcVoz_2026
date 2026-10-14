@@ -3,9 +3,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from .database import DatabaseConnection
 from .config import SESSION_HOURS
 
 
@@ -24,19 +24,19 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def create_session(conn: sqlite3.Connection, user_id: int) -> str:
+def create_session(conn: DatabaseConnection, user_id: int) -> str:
     token = secrets.token_urlsafe(32)
-    expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
+    expires = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=SESSION_HOURS)
     conn.execute(
         "INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-        (_token_hash(token), user_id, expires.isoformat()),
+        (_token_hash(token), user_id, expires),
     )
     conn.commit()
     return token
 
 
-def resolve_session(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
-    now = datetime.now(timezone.utc).isoformat()
+def resolve_session(conn: DatabaseConnection, token: str) -> dict | None:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
     row = conn.execute(
         """

@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import sqlite3
-
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..db import get_db
-from ..deps import current_user
-from ..schemas import ExternalBookImportInput
+from ..core.database import DatabaseConnection, get_db
+from ..core.dependencies import current_user
+from ..schemas.schemas import ExternalBookImportInput
 from ..services.open_library import search_open_library
 
 
@@ -15,7 +13,7 @@ router = APIRouter(prefix="/api/books", tags=["books"])
 
 
 @router.get("/themes")
-def list_themes(conn: sqlite3.Connection = Depends(get_db)) -> list[dict]:
+def list_themes(conn: DatabaseConnection = Depends(get_db)) -> list[dict]:
     return [dict(row) for row in conn.execute("SELECT id, name FROM themes ORDER BY name").fetchall()]
 
 
@@ -23,7 +21,7 @@ def list_themes(conn: sqlite3.Connection = Depends(get_db)) -> list[dict]:
 def search_external_books(
     q: str = Query(min_length=2, max_length=120),
     limit: int = Query(default=18, ge=1, le=24),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> list[dict]:
     try:
         books = search_open_library(q.strip(), limit=limit)
@@ -48,8 +46,8 @@ def search_external_books(
 @router.post("/external/import")
 def import_external_book(
     payload: ExternalBookImportInput,
-    _user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    _user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     existing = conn.execute(
         """
@@ -66,12 +64,11 @@ def import_external_book(
     else:
         cur = conn.execute(
             """
-            INSERT INTO books(title, author, page_count, isbn, cover_url, external_source, external_id)
-            VALUES (?, ?, ?, ?, ?, 'openlibrary', ?)
+            INSERT INTO Books(book_name, publi_id, page_count, isbn, cover_url, external_source, external_id)
+            VALUES (?, NULL, ?, ?, ?, 'openlibrary', ?)
             """,
             (
                 payload.title.strip(),
-                payload.author.strip(),
                 payload.page_count,
                 payload.isbn.strip() if payload.isbn else None,
                 payload.cover_url,
@@ -81,25 +78,35 @@ def import_external_book(
         book_id = cur.lastrowid
         created = True
 
+        author_names = [name.strip() for name in payload.author.split(",") if name.strip()]
+        for author_name in author_names:
+            conn.execute("INSERT IGNORE INTO Author(author_name) VALUES (?)", (author_name,))
+        conn.executemany(
+            """
+            INSERT IGNORE INTO Book_Authors(book_id, author_id)
+            SELECT ?, author_id FROM Author WHERE author_name=?
+            """,
+            [(book_id, author_name) for author_name in author_names],
+        )
         valid_themes = {
             row["name"]: row["id"]
             for row in conn.execute("SELECT id, name FROM themes").fetchall()
         }
         theme_ids = [valid_themes[name] for name in payload.theme_names if name in valid_themes]
         conn.executemany(
-            "INSERT OR IGNORE INTO book_themes(book_id, theme_id) VALUES (?, ?)",
+            "INSERT IGNORE INTO book_themes(book_id, theme_id) VALUES (?, ?)",
             [(book_id, theme_id) for theme_id in theme_ids],
         )
         conn.commit()
 
     row = conn.execute(
         """
-        SELECT b.*, GROUP_CONCAT(DISTINCT t.name) AS themes
+        SELECT b.*,
+               (SELECT GROUP_CONCAT(DISTINCT t.name)
+                FROM book_themes bt JOIN themes t ON t.id=bt.theme_id
+                WHERE bt.book_id=b.id) AS themes
         FROM books b
-        LEFT JOIN book_themes bt ON bt.book_id=b.id
-        LEFT JOIN themes t ON t.id=bt.theme_id
         WHERE b.id=?
-        GROUP BY b.id
         """,
         (book_id,),
     ).fetchone()
@@ -114,7 +121,7 @@ def list_books(
     search: str = "",
     theme_id: int | None = None,
     limit: int = Query(default=80, ge=1, le=200),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> list[dict]:
     clauses: list[str] = []
     args: list[object] = []
@@ -130,12 +137,11 @@ def list_books(
     rows = conn.execute(
         f"""
         SELECT b.*,
-               GROUP_CONCAT(DISTINCT t.name) AS themes
+               (SELECT GROUP_CONCAT(DISTINCT t.name)
+                FROM book_themes bt JOIN themes t ON t.id=bt.theme_id
+                WHERE bt.book_id=b.id) AS themes
         FROM books b
-        LEFT JOIN book_themes bt ON bt.book_id = b.id
-        LEFT JOIN themes t ON t.id = bt.theme_id
         {where}
-        GROUP BY b.id
         ORDER BY b.title
         LIMIT ?
         """,

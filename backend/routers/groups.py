@@ -1,41 +1,40 @@
 from __future__ import annotations
 
 import secrets
-import sqlite3
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from ..d import get_db
-from ..deps import current_user
-from ..schemas import CycleSelectInput, GroupCreateInput, GroupJoinInput, ProgressInput
+from ..core.database import DatabaseConnection, get_db
+from ..core.dependencies import current_user
+from ..schemas.schemas import CycleSelectInput, GroupCreateInput, GroupJoinInput, ProgressInput
 from ..services.selection import choose_book, preview_selection
 
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 
 
-def _membership(conn: sqlite3.Connection, group_id: int, user_id: int) -> sqlite3.Row | None:
+def _membership(conn: DatabaseConnection, group_id: int, user_id: int) -> dict | None:
     return conn.execute(
         "SELECT * FROM group_members WHERE group_id=? AND user_id=?",
         (group_id, user_id),
     ).fetchone()
 
 
-def _require_member(conn: sqlite3.Connection, group_id: int, user_id: int) -> sqlite3.Row:
+def _require_member(conn: DatabaseConnection, group_id: int, user_id: int) -> dict:
     member = _membership(conn, group_id, user_id)
     if not member:
         raise HTTPException(status_code=403, detail="Entre no clube para acessar esta área.")
     return member
 
 
-def _require_host(conn: sqlite3.Connection, group_id: int, user_id: int) -> None:
+def _require_host(conn: DatabaseConnection, group_id: int, user_id: int) -> None:
     member = _require_member(conn, group_id, user_id)
     if member["role"] != "host":
         raise HTTPException(status_code=403, detail="Apenas o host pode definir o próximo livro.")
 
 
-def _cycle_payload(conn: sqlite3.Connection, cycle: sqlite3.Row) -> dict:
+def _cycle_payload(conn: DatabaseConnection, cycle: dict) -> dict:
     book = conn.execute(
         "SELECT id, title, author, page_count, cover_url FROM books WHERE id=?",
         (cycle["selected_book_id"],),
@@ -73,7 +72,7 @@ def _cycle_payload(conn: sqlite3.Connection, cycle: sqlite3.Row) -> dict:
     }
 
 
-def _group_detail(conn: sqlite3.Connection, group_id: int, user_id: int) -> dict:
+def _group_detail(conn: DatabaseConnection, group_id: int, user_id: int) -> dict:
     _require_member(conn, group_id, user_id)
     group = conn.execute(
         """
@@ -125,8 +124,8 @@ def _group_detail(conn: sqlite3.Connection, group_id: int, user_id: int) -> dict
 
 @router.get("")
 def list_groups(
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> list[dict]:
     rows = conn.execute(
         """
@@ -139,7 +138,8 @@ def list_groups(
         LEFT JOIN group_members gm_all ON gm_all.group_id=g.id
         LEFT JOIN group_members gm_me ON gm_me.group_id=g.id AND gm_me.user_id=?
         WHERE g.visibility='public' OR gm_me.user_id IS NOT NULL
-        GROUP BY g.id, gm_me.role
+        GROUP BY g.id, g.name, g.description, g.visibility, g.theme_mode,
+                 t.name, gm_me.role, gm_me.user_id, g.created_at
         ORDER BY CASE WHEN gm_me.user_id IS NOT NULL THEN 0 ELSE 1 END, g.created_at DESC
         """,
         (user["id"],),
@@ -150,8 +150,8 @@ def list_groups(
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_group(
     payload: GroupCreateInput,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     if payload.theme_mode == "fixed":
         if not payload.fixed_theme_id or not conn.execute("SELECT 1 FROM themes WHERE id=?", (payload.fixed_theme_id,)).fetchone():
@@ -187,8 +187,8 @@ def create_group(
 @router.post("/join")
 def join_group_by_code(
     payload: GroupJoinInput,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     code = (payload.invite_code or "").strip().upper()
     if not code:
@@ -209,8 +209,8 @@ def join_group_by_code(
 def join_group(
     group_id: int,
     payload: GroupJoinInput,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     group = conn.execute("SELECT * FROM reading_groups WHERE id=?", (group_id,)).fetchone()
     if not group:
@@ -230,8 +230,8 @@ def join_group(
 @router.get("/{group_id}")
 def group_detail(
     group_id: int,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     return _group_detail(conn, group_id, user["id"])
 
@@ -239,8 +239,8 @@ def group_detail(
 @router.get("/{group_id}/selection-preview")
 def selection_preview(
     group_id: int,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     _require_host(conn, group_id, user["id"])
     try:
@@ -253,8 +253,8 @@ def selection_preview(
 def select_cycle(
     group_id: int,
     payload: CycleSelectInput,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     _require_host(conn, group_id, user["id"])
     cycle_key = payload.cycle_key or datetime.now().strftime("%Y-%m")
@@ -281,18 +281,43 @@ def select_cycle(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     theme_id = preview.theme["id"] if preview.theme else None
+    host_membership = _membership(conn, group_id, user["id"])
+    draw = conn.execute(
+        """
+        INSERT INTO Draw(club_id, requested_by_member, draw_status, drawn_book_id, draw_notes)
+        VALUES (?, ?, 'SUCCESS', ?, ?)
+        """,
+        (group_id, host_membership["id"], book["id"], selection_reason[:255]),
+    )
     cur = conn.execute(
         """
-        INSERT INTO reading_cycles(group_id, cycle_key, theme_id, selected_book_id, reread_required, selection_reason)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO reading_cycles
+            (group_id, cycle_key, theme_id, selected_book_id, reread_required, selection_reason, draw_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
-        (group_id, cycle_key, theme_id, book["id"], int(preview.reread_required), selection_reason),
+        (
+            group_id,
+            cycle_key,
+            theme_id,
+            book["id"],
+            int(preview.reread_required),
+            selection_reason,
+            draw.lastrowid,
+        ),
     )
     cycle_id = cur.lastrowid
     members = conn.execute("SELECT user_id FROM group_members WHERE group_id=?", (group_id,)).fetchall()
     conn.executemany(
-        "INSERT OR IGNORE INTO reading_progress(cycle_id, user_id, current_page) VALUES (?, ?, 0)",
+        "INSERT IGNORE INTO reading_progress(cycle_id, user_id, current_page) VALUES (?, ?, 0)",
         [(cycle_id, row["user_id"]) for row in members],
+    )
+    active_members = conn.execute(
+        "SELECT id FROM group_members WHERE group_id=?",
+        (group_id,),
+    ).fetchall()
+    conn.executemany(
+        "INSERT IGNORE INTO Reading_Confirmation(readingCycle_id, clubMember_id) VALUES (?, ?)",
+        [(cycle_id, row["id"]) for row in active_members],
     )
     conn.commit()
     cycle = conn.execute("SELECT * FROM reading_cycles WHERE id=?", (cycle_id,)).fetchone()
@@ -303,8 +328,8 @@ def select_cycle(
 def update_progress(
     group_id: int,
     payload: ProgressInput,
-    user: sqlite3.Row = Depends(current_user),
-    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(current_user),
+    conn: DatabaseConnection = Depends(get_db),
 ) -> dict:
     _require_member(conn, group_id, user["id"])
     cycle_key = datetime.now().strftime("%Y-%m")
@@ -321,8 +346,7 @@ def update_progress(
         """
         INSERT INTO reading_progress(cycle_id, user_id, current_page, updated_at)
         VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(cycle_id, user_id)
-        DO UPDATE SET current_page=excluded.current_page, updated_at=CURRENT_TIMESTAMP
+        ON DUPLICATE KEY UPDATE current_page=VALUES(current_page), updated_at=CURRENT_TIMESTAMP
         """,
         (cycle["id"], user["id"], payload.current_page),
     )

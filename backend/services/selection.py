@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import secrets
-import sqlite3
 from dataclasses import asdict, dataclass
+
+from ..core.database import DatabaseConnection
 
 
 @dataclass
@@ -19,7 +20,7 @@ class SelectionPreview:
         return asdict(self)
 
 
-def _book_dict(row: sqlite3.Row) -> dict:
+def _book_dict(row: dict) -> dict:
     return {
         "id": row["id"],
         "title": row["title"],
@@ -29,7 +30,7 @@ def _book_dict(row: sqlite3.Row) -> dict:
     }
 
 
-def resolve_theme(conn: sqlite3.Connection, group: sqlite3.Row) -> tuple[dict | None, str]:
+def resolve_theme(conn: DatabaseConnection, group: dict) -> tuple[dict | None, str]:
     mode = group["theme_mode"]
     if mode == "free":
         return None, "Tema livre: todo o catálogo participa do cálculo."
@@ -65,7 +66,7 @@ def resolve_theme(conn: sqlite3.Connection, group: sqlite3.Row) -> tuple[dict | 
 
 
 def preview_selection(
-    conn: sqlite3.Connection,
+    conn: DatabaseConnection,
     group_id: int,
     candidate_limit: int | None = 40,
 ) -> SelectionPreview:
@@ -104,7 +105,7 @@ def preview_selection(
         ).fetchall()
     }
     unread = [row for row in eligible_rows if row["id"] not in already_read]
-    def visible(rows: list[sqlite3.Row]) -> list[dict]:
+    def visible(rows: list[dict]) -> list[dict]:
         selected = rows if candidate_limit is None else rows[:candidate_limit]
         return [_book_dict(row) for row in selected]
 
@@ -130,7 +131,7 @@ def preview_selection(
     )
 
 
-def choose_book(conn: sqlite3.Connection, group_id: int) -> tuple[dict, SelectionPreview]:
+def choose_book(conn: DatabaseConnection, group_id: int) -> tuple[dict, SelectionPreview]:
     preview = preview_selection(conn, group_id, candidate_limit=None)
     if preview.no_catalog_books or not preview.candidates:
         raise ValueError("Não há livros cadastrados no catálogo para o tema deste clube.")
