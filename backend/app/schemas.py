@@ -36,12 +36,14 @@ class GroupJoinInput(BaseModel):
 
 
 class CycleSelectInput(BaseModel):
-    cycle_key: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")
+    cycle_key: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}(?:-\d+)?$")
     book_id: int | None = Field(default=None, gt=0)
+    expected_cycle_id: int | None = Field(default=None, gt=0)
 
 
 class ProgressInput(BaseModel):
     current_page: int = Field(ge=0)
+    cycle_id: int | None = Field(default=None, gt=0)
 
 
 class ExternalBookImportInput(BaseModel):

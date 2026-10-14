@@ -21,10 +21,17 @@
 - No modo de preferências, o tema escolhido pertence ao gosto de pelo menos um membro.
 - Se não existir livro inédito no pool elegível, o sistema informa que será uma releitura.
 - A escolha é registrada por ciclo para preservar o histórico.
+- O sorteio na interface é uma sugestão: o host pode sortear novamente antes de confirmar o livro do mês.
+- As sugestões não se repetem até esgotar os candidatos. Ao reiniciar a rodada, evita-se repetir imediatamente o último livro quando há outras opções.
+- Quando todos os membros atuais atingem o total de páginas, o host pode confirmar outra leitura imediatamente, mesmo no mesmo mês. O ciclo anterior e seu progresso são preservados; a próxima leitura começa em zero.
+- O mês pode conter vários ciclos, identificados por `AAAA-MM`, `AAAA-MM-2`, `AAAA-MM-3` etc. A leitura atual é o último ciclo criado no mês.
+- O botão de sorteio atualiza os candidatos automaticamente, sem uma ação separada de recalcular prévia. A confirmação revalida a elegibilidade e a conclusão de todos os membros.
 
 ## Progresso
 
 - Cada membro atualiza apenas o próprio número de páginas.
 - O valor não pode ultrapassar o total de páginas do livro.
 - Todos os membros enxergam o progresso do clube para o ciclo atual.
+- Salvar a última página adiciona o livro automaticamente ao histórico pessoal junto com o progresso.
+- A primeira inclusão por conclusão mostra uma comemoração. Se o livro já estiver no histórico, novos salvamentos preservam a data e não repetem a comemoração.
 

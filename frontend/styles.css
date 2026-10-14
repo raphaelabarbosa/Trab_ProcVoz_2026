@@ -17,6 +17,20 @@
   --radius: 14px;
 }
 
+.draw-suggestion { margin-top: 24px; padding: 20px; border-radius: var(--radius); background: var(--accent-soft); }
+.completion { position: relative; overflow: hidden; padding: 24px 8px; text-align: center; }
+.completion-mark { width: 76px; height: 76px; margin: 0 auto 24px; display: grid; place-items: center; border-radius: 50%; background: #edf7ef; color: #356844; font-size: 44px; animation: completion-pop .5s ease-out; }
+.completion-confetti { position: absolute; inset: 0; pointer-events: none; }
+.completion-confetti span { position: absolute; top: -16px; left: calc(var(--i) * 4.2%); width: 8px; height: 14px; background: var(--brand); animation: confetti-fall 1.7s ease-in both; animation-delay: calc(var(--i) * .025s); }
+.completion-confetti span:nth-child(3n) { background: #d5c5aa; }
+.completion-confetti span:nth-child(3n + 1) { background: #356844; }
+@keyframes completion-pop { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
+@keyframes confetti-fall { to { transform: translateY(400px) rotate(300deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .completion-mark { animation: none; }
+  .completion-confetti { display: none; }
+}
+
 * { box-sizing: border-box; }
 html { min-height: 100%; background: var(--paper); }
 body {

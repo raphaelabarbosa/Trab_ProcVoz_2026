@@ -51,7 +51,7 @@ export const endpoints = {
   joinGroup: (groupId, inviteCode = null) => api(`/api/groups/${groupId}/join`, { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   group: (groupId) => api(`/api/groups/${groupId}`),
   previewSelection: (groupId) => api(`/api/groups/${groupId}/selection-preview`),
-  selectCycle: (groupId, cycleKey = null, bookId = null) => api(`/api/groups/${groupId}/cycles`, { method: "POST", body: JSON.stringify({ cycle_key: cycleKey, book_id: bookId }) }),
-  updateProgress: (groupId, currentPage) => api(`/api/groups/${groupId}/progress`, { method: "PUT", body: JSON.stringify({ current_page: Number(currentPage) }) }),
+  selectCycle: (groupId, cycleKey = null, bookId = null, expectedCycleId = null) => api(`/api/groups/${groupId}/cycles`, { method: "POST", body: JSON.stringify({ cycle_key: cycleKey, book_id: bookId, expected_cycle_id: expectedCycleId }) }),
+  updateProgress: (groupId, currentPage, cycleId = null) => api(`/api/groups/${groupId}/progress`, { method: "PUT", body: JSON.stringify({ current_page: Number(currentPage), cycle_id: cycleId }) }),
 };
 

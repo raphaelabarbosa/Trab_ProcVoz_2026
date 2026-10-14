@@ -15,6 +15,29 @@ from ..services.selection import choose_book, preview_selection
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 
 
+def _current_cycle(conn: sqlite3.Connection, group_id: int) -> sqlite3.Row | None:
+    month = datetime.now().strftime("%Y-%m")
+    return conn.execute(
+        """SELECT * FROM reading_cycles
+           WHERE group_id=? AND (cycle_key=? OR cycle_key LIKE ?)
+           ORDER BY id DESC LIMIT 1""",
+        (group_id, month, month + "-%"),
+    ).fetchone()
+
+
+def _all_finished(conn: sqlite3.Connection, cycle: sqlite3.Row) -> bool:
+    row = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN COALESCE(rp.current_page, 0) >= b.page_count THEN 1 ELSE 0 END) AS finished
+           FROM group_members gm
+           JOIN books b ON b.id=?
+           LEFT JOIN reading_progress rp ON rp.cycle_id=? AND rp.user_id=gm.user_id
+           WHERE gm.group_id=?""",
+        (cycle["selected_book_id"], cycle["id"], cycle["group_id"]),
+    ).fetchone()
+    return row["total"] > 0 and row["finished"] == row["total"]
+
+
 def _membership(conn: sqlite3.Connection, group_id: int, user_id: int) -> sqlite3.Row | None:
     return conn.execute(
         "SELECT * FROM group_members WHERE group_id=? AND user_id=?",
@@ -70,6 +93,7 @@ def _cycle_payload(conn: sqlite3.Connection, cycle: sqlite3.Row) -> dict:
         "reread_required": bool(cycle["reread_required"]),
         "selection_reason": cycle["selection_reason"],
         "progress": progress,
+        "all_finished": bool(progress) and all(item["current_page"] >= book["page_count"] for item in progress),
     }
 
 
@@ -99,11 +123,10 @@ def _group_detail(conn: sqlite3.Connection, group_id: int, user_id: int) -> dict
         ).fetchall()
     ]
     cycles = conn.execute(
-        "SELECT * FROM reading_cycles WHERE group_id=? ORDER BY cycle_key DESC, id DESC",
+        "SELECT * FROM reading_cycles WHERE group_id=? ORDER BY substr(cycle_key, 1, 7) DESC, id DESC",
         (group_id,),
     ).fetchall()
-    current_key = datetime.now().strftime("%Y-%m")
-    current_cycle = next((cycle for cycle in cycles if cycle["cycle_key"] == current_key), None)
+    current_cycle = _current_cycle(conn, group_id)
     return {
         "id": group["id"],
         "name": group["name"],
@@ -243,6 +266,9 @@ def selection_preview(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     _require_host(conn, group_id, user["id"])
+    current = _current_cycle(conn, group_id)
+    if current and not _all_finished(conn, current):
+        raise HTTPException(status_code=409, detail="Todos os membros precisam concluir a leitura atual antes de escolher o próximo livro.")
     try:
         return preview_selection(conn, group_id, candidate_limit=None).to_dict()
     except ValueError as exc:
@@ -257,7 +283,27 @@ def select_cycle(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     _require_host(conn, group_id, user["id"])
+    # Serialize the completion check and creation so concurrent confirmations
+    # cannot start two new readings from the same completed cycle.
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        return _select_cycle(conn, group_id, payload)
+
+
+def _select_cycle(conn: sqlite3.Connection, group_id: int, payload: CycleSelectInput) -> dict:
+    current = _current_cycle(conn, group_id)
+    if payload.expected_cycle_id is not None and (not current or current["id"] != payload.expected_cycle_id):
+        raise HTTPException(status_code=409, detail="A leitura atual mudou. Atualize o clube antes de confirmar.")
+    if current and not _all_finished(conn, current):
+        raise HTTPException(status_code=409, detail="Todos os membros precisam concluir a leitura atual antes de escolher o próximo livro.")
     cycle_key = payload.cycle_key or datetime.now().strftime("%Y-%m")
+    if payload.cycle_key is None and current:
+        month = datetime.now().strftime("%Y-%m")
+        number = 2
+        while conn.execute("SELECT 1 FROM reading_cycles WHERE group_id=? AND cycle_key=?", (group_id, f"{month}-{number}")).fetchone():
+            number += 1
+        cycle_key = f"{month}-{number}"
     if conn.execute(
         "SELECT 1 FROM reading_cycles WHERE group_id=? AND cycle_key=?",
         (group_id, cycle_key),
@@ -274,7 +320,7 @@ def select_cycle(
             book = next((item for item in preview.candidates if item["id"] == payload.book_id), None)
             if not book:
                 raise ValueError(
-                    "O livro escolhido não está entre as opções elegíveis deste ciclo. Recalcule a prévia e escolha um dos livros disponíveis."
+                    "O livro escolhido não está entre as opções elegíveis deste ciclo. Sorteie outra sugestão ou escolha um dos livros disponíveis."
                 )
             selection_reason = preview.reason + " Livro definido manualmente pelo host."
     except ValueError as exc:
@@ -294,7 +340,6 @@ def select_cycle(
         "INSERT OR IGNORE INTO reading_progress(cycle_id, user_id, current_page) VALUES (?, ?, 0)",
         [(cycle_id, row["user_id"]) for row in members],
     )
-    conn.commit()
     cycle = conn.execute("SELECT * FROM reading_cycles WHERE id=?", (cycle_id,)).fetchone()
     return _cycle_payload(conn, cycle)
 
@@ -307,25 +352,44 @@ def update_progress(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     _require_member(conn, group_id, user["id"])
-    cycle_key = datetime.now().strftime("%Y-%m")
-    cycle = conn.execute(
-        "SELECT * FROM reading_cycles WHERE group_id=? AND cycle_key=? ORDER BY id DESC LIMIT 1",
-        (group_id, cycle_key),
-    ).fetchone()
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        return _update_progress(conn, group_id, payload, user)
+
+
+def _update_progress(
+    conn: sqlite3.Connection, group_id: int, payload: ProgressInput, user: sqlite3.Row
+) -> dict:
+    cycle = _current_cycle(conn, group_id)
     if not cycle:
         raise HTTPException(status_code=409, detail="O clube ainda não possui um livro no ciclo atual.")
+    if payload.cycle_id is not None and payload.cycle_id != cycle["id"]:
+        raise HTTPException(status_code=409, detail="A leitura atual mudou. Atualize o clube antes de salvar seu progresso.")
     book = conn.execute("SELECT page_count FROM books WHERE id=?", (cycle["selected_book_id"],)).fetchone()
     if payload.current_page > book["page_count"]:
         raise HTTPException(status_code=422, detail=f"O livro possui {book['page_count']} páginas.")
-    conn.execute(
-        """
-        INSERT INTO reading_progress(cycle_id, user_id, current_page, updated_at)
-        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(cycle_id, user_id)
-        DO UPDATE SET current_page=excluded.current_page, updated_at=CURRENT_TIMESTAMP
-        """,
-        (cycle["id"], user["id"], payload.current_page),
-    )
-    conn.commit()
-    return _cycle_payload(conn, cycle)
+    completed_now = False
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO reading_progress(cycle_id, user_id, current_page, updated_at)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(cycle_id, user_id)
+            DO UPDATE SET current_page=excluded.current_page, updated_at=CURRENT_TIMESTAMP
+            """,
+            (cycle["id"], user["id"], payload.current_page),
+        )
+        if payload.current_page == book["page_count"]:
+            inserted = conn.execute(
+                """
+                INSERT OR IGNORE INTO user_read_books(user_id, book_id, finished_at)
+                VALUES (?, ?, DATE('now'))
+                """,
+                (user["id"], cycle["selected_book_id"]),
+            )
+            completed_now = inserted.rowcount == 1
+    result = _cycle_payload(conn, cycle)
+    result["completed_now"] = completed_now
+    return result
 
