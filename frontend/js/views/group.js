@@ -33,25 +33,28 @@ function currentBook(group, userId) {
         <span class="small muted">de ${cycle.book.page_count} páginas</span>
         <button class="btn btn-secondary" type="submit">Atualizar meu progresso</button>
       </form>
+      ${mine?.current_page === cycle.book.page_count ? `<p class="notice success-notice">Leitura concluída! Este livro foi adicionado ao seu histórico.</p>` : ""}
     </div>`;
 }
 
-function selectionArea(group, preview) {
+function selectionArea(group, preview, drawnBook) {
   if (group.my_role !== "host") return "";
-  if (group.current_cycle) {
+  if (group.current_cycle && !group.current_cycle.all_finished) {
     return `
       <section class="card">
         <div class="eyebrow">Ferramenta do host</div>
         <h3>Livro deste ciclo definido</h3>
-        <p class="muted small">O livro do mês atual já foi escolhido. Uma nova escolha ficará disponível no próximo ciclo.</p>
+        <p class="muted small">Assim que todos os membros terminarem este livro, você poderá sortear a próxima leitura, mesmo antes de virar o mês.</p>
       </section>`;
   }
   return `
     <section class="card">
       <div class="eyebrow">Ferramenta do host</div>
       <h3>Definir próximo livro</h3>
-      <p class="muted small">Primeiro veja quais livros permanecem depois de cruzar o catálogo com o histórico de todos os membros. Depois você pode escolher um deles ou deixar o sistema sortear.</p>
+      ${group.current_cycle?.all_finished ? `<p class="notice success-notice">Todos terminaram! O clube já pode começar uma nova leitura.</p>` : ""}
+      <p class="muted small">Veja os livros elegíveis e sorteie uma sugestão. Você pode sortear novamente: o livro do mês só será salvo ao confirmar sua escolha.</p>
       ${preview ? `
+        ${preview.no_catalog_books ? `<p class="notice">Não há livros disponíveis para o tema deste clube. Adicione livros ao catálogo e tente sortear novamente.</p>` : ""}
         <div class="notice ${preview.reread_required ? "" : "success-notice"}">
           <strong>${preview.reread_required ? "Releitura necessária" : `${preview.unread_total} livro(s) novo(s) disponível(is)`}</strong><br />
           ${escapeHtml(preview.reason)}
@@ -71,14 +74,22 @@ function selectionArea(group, preview) {
             <button class="btn btn-primary" type="submit">Definir livro escolhido</button>
           </form>` : ""}
       ` : ""}
+      ${drawnBook ? `<div class="draw-suggestion" role="status">
+        <div class="eyebrow">Sugestão sorteada</div>
+        <div class="book-card">${bookCover(drawnBook)}<div>
+          <h3>${escapeHtml(drawnBook.title)}</h3>
+          <p class="muted">${escapeHtml(drawnBook.author)} • ${drawnBook.page_count} páginas</p>
+          <p class="small muted">Ainda não confirmado. Sorteie outro ou confirme para iniciar a leitura do mês.</p>
+        </div></div>
+      </div>` : ""}
       <div class="card-actions">
-        <button class="btn btn-ghost" data-action="preview-selection">${preview ? "Recalcular prévia" : "Ver prévia do cálculo"}</button>
-        ${preview && !preview.no_catalog_books ? `<button class="btn btn-secondary" data-action="select-cycle">Sortear automaticamente</button>` : ""}
+        <button class="btn btn-secondary" data-action="select-cycle">${drawnBook ? "Sortear outro" : "Sortear livro"}</button>
+        ${drawnBook ? `<button class="btn btn-primary" data-action="confirm-draw">Confirmar livro do mês</button>` : ""}
       </div>
     </section>`;
 }
 
-export function groupView({ group, user, preview }) {
+export function groupView({ group, user, preview, drawnBook = null }) {
   return `
     <div class="topbar">
       <div>
@@ -96,7 +107,7 @@ export function groupView({ group, user, preview }) {
           <div class="section-head"><div><div class="eyebrow">Ciclo atual</div><h2>Livro do mês</h2></div></div>
           ${currentBook(group, user.id)}
         </section>
-        <section class="section">${selectionArea(group, preview)}</section>
+        <section class="section">${selectionArea(group, preview, drawnBook)}</section>
         <section class="section">
           <div class="section-head"><div><div class="eyebrow">Arquivo do clube</div><h2>Histórico</h2></div></div>
           ${group.history.length ? `<div class="grid">${group.history.map((cycle) => `<article class="card history-book-card">${bookCover(cycle.book, false, true)}<div><span class="badge">${escapeHtml(cycle.cycle_key)}</span><h3 style="margin-top:12px">${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)} • ${cycle.book.page_count} páginas</p></div></article>`).join("")}</div>` : `<div class="empty">O histórico aparecerá depois do primeiro ciclo.</div>`}
@@ -106,10 +117,24 @@ export function groupView({ group, user, preview }) {
         <div class="eyebrow">Comunidade</div>
         <h3>${group.members.length} membro(s)</h3>
         <div class="member-list">
-          ${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${initials(member.name)}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Host" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : ""}</div>`).join("")}
+          ${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}
         </div>
         <div class="section small muted">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</div>
+        ${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger" data-action="delete-group">Excluir clube</button></div>` : ""}
       </aside>
     </div>`;
+}
+
+export function administrationModal(group, member = null) {
+  const removing = Boolean(member);
+  return `<div class="modal-head"><h2>${removing ? "Remover membro?" : "Excluir clube?"}</h2></div>
+    <p>${removing ? `Deseja remover <strong>${escapeHtml(member.name)}</strong> do clube <strong>${escapeHtml(group.name)}</strong>? Essa pessoa perderá o acesso ao clube.` : `Deseja excluir <strong>${escapeHtml(group.name)}</strong>? Todos os ciclos e progressos deste clube serão apagados. Essa ação não pode ser desfeita.`}</p>
+    <p class="muted small">As contas e os históricos pessoais de livros lidos serão preservados.</p>
+    <form data-form="${removing ? "remove-member" : "delete-group"}" data-group-id="${group.id}" ${removing ? `data-member-id="${member.id}"` : ""}>
+      <div class="card-actions">
+        <button class="btn btn-ghost" type="button" data-action="close-modal">Cancelar</button>
+        <button class="btn btn-danger" type="submit">${removing ? "Remover membro" : "Excluir clube definitivamente"}</button>
+      </div>
+    </form>`;
 }
 

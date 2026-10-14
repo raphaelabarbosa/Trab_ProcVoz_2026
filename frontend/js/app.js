@@ -1,9 +1,10 @@
 import { endpoints, session } from "./api.js";
 import { resetPrivateState, state } from "./state.js";
-import { closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js";
+import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js";
+import { drawBook } from "./draw.js";
 import { authView } from "./views/auth.js";
 import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js";
-import { groupView } from "./views/group.js";
+import { administrationModal, groupView } from "./views/group.js";
 import { profileView } from "./views/profile.js";
 
 
@@ -101,7 +102,7 @@ function renderGroup() {
   app.innerHTML = shell({
     user: state.user,
     active: "groups",
-    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview }),
+    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview, drawnBook: state.drawnBook }),
   });
 }
 
@@ -152,6 +153,8 @@ async function renderRoute() {
       app.innerHTML = shell({ user: state.user, active: "groups", content: loading() });
       state.currentGroup = await endpoints.group(current.id);
       state.selectionPreview = null;
+      state.drawnBook = null;
+      state.drawnBookIds.clear();
       renderGroup();
     }
   } catch (error) {
@@ -183,6 +186,12 @@ async function bootstrap() {
 
 
 document.addEventListener("click", async (event) => {
+  const removeMember = event.target.closest("[data-remove-member]");
+  if (removeMember && state.currentGroup?.my_role === "host") {
+    const member = state.currentGroup.members.find((item) => item.id === Number(removeMember.dataset.removeMember));
+    if (member && member.role !== "host") modal(administrationModal(state.currentGroup, member));
+    return;
+  }
   const autocompleteOption = event.target.closest("[data-book-autocomplete-index]");
   if (autocompleteOption) {
     const book = externalAutocompleteBooks[Number(autocompleteOption.dataset.bookAutocompleteIndex)];
@@ -270,19 +279,35 @@ document.addEventListener("click", async (event) => {
     modal(joinCodeModal());
   } else if (action === "close-modal") {
     closeModal();
-  } else if (action === "preview-selection" && state.currentGroup) {
+  } else if (action === "delete-group" && state.currentGroup?.my_role === "host") {
+    modal(administrationModal(state.currentGroup));
+  } else if (action === "select-cycle" && state.currentGroup) {
+    const button = event.target.closest("button");
+    const groupId = state.currentGroup.id;
     try {
-      state.selectionPreview = await endpoints.previewSelection(state.currentGroup.id);
+      button.disabled = true;
+      const preview = await endpoints.previewSelection(groupId);
+      if (!state.user || route().name !== "group" || route().id !== groupId) return;
+      state.selectionPreview = preview;
+      state.drawnBook = drawBook(preview.candidates, state.drawnBookIds, state.drawnBook?.id);
       renderGroup();
     } catch (error) { toast(error.message, "error"); }
-  } else if (action === "select-cycle" && state.currentGroup) {
+    finally { if (button.isConnected) button.disabled = false; }
+  } else if (action === "confirm-draw" && state.currentGroup && state.drawnBook) {
+    const button = event.target.closest("button");
+    const groupId = state.currentGroup.id;
+    const bookId = state.drawnBook.id;
     try {
-      await endpoints.selectCycle(state.currentGroup.id);
-      state.currentGroup = await endpoints.group(state.currentGroup.id);
+      button.disabled = true;
+      await endpoints.selectCycle(groupId, null, bookId, state.currentGroup.current_cycle?.id);
+      state.currentGroup = await endpoints.group(groupId);
       state.selectionPreview = null;
+      state.drawnBook = null;
+      state.drawnBookIds.clear();
       renderGroup();
       toast("Livro do ciclo definido.");
     } catch (error) { toast(error.message, "error"); }
+    finally { if (button.isConnected) button.disabled = false; }
   }
 });
 
@@ -341,6 +366,38 @@ document.addEventListener("submit", async (event) => {
 
   try {
     switch (form.dataset.form) {
+      case "delete-group": {
+        const groupId = Number(form.dataset.groupId);
+        await endpoints.deleteGroup(groupId);
+        closeModal();
+        state.groups = state.groups.filter((group) => group.id !== groupId);
+        if (state.currentGroup?.id === groupId) {
+          state.currentGroup = null;
+          state.selectionPreview = null;
+          state.drawnBook = null;
+          state.drawnBookIds.clear();
+        }
+        location.hash = "#/clubs";
+        await renderRoute();
+        toast("Clube excluído.");
+        break;
+      }
+      case "remove-member": {
+        const groupId = Number(form.dataset.groupId);
+        await endpoints.removeMember(groupId, Number(form.dataset.memberId));
+        closeModal();
+        const group = await endpoints.group(groupId);
+        state.groups = state.groups.map((item) => item.id === groupId ? { ...item, member_count: group.members.length } : item);
+        if (state.user && route().name === "group" && route().id === groupId) {
+          state.currentGroup = group;
+          state.selectionPreview = null;
+          state.drawnBook = null;
+          state.drawnBookIds.clear();
+          renderGroup();
+        }
+        toast("Membro removido do clube.");
+        break;
+      }
       case "auth": {
         const wasRegister = state.authMode === "register";
         const payload = { email: data.get("email"), password: data.get("password") };
@@ -386,10 +443,11 @@ document.addEventListener("submit", async (event) => {
       }
       case "progress": {
         const groupId = state.currentGroup.id;
-        await endpoints.updateProgress(groupId, data.get("current_page"));
-        state.currentGroup = await endpoints.group(groupId);
+        const result = await endpoints.updateProgress(groupId, data.get("current_page"), state.currentGroup.current_cycle.id);
+        state.currentGroup.current_cycle = result;
         renderGroup();
-        toast("Progresso atualizado.");
+        if (result.completed_now) celebrateCompletion(result.book.title);
+        else toast("Progresso atualizado.");
         break;
       }
       case "profile": {
@@ -411,7 +469,7 @@ document.addEventListener("submit", async (event) => {
       }
       case "manual-cycle": {
         const bookId = Number(data.get("book_id"));
-        await endpoints.selectCycle(state.currentGroup.id, null, bookId);
+        await endpoints.selectCycle(state.currentGroup.id, null, bookId, state.currentGroup.current_cycle?.id);
         state.currentGroup = await endpoints.group(state.currentGroup.id);
         state.selectionPreview = null;
         renderGroup();

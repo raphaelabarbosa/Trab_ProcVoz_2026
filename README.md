@@ -4,11 +4,25 @@ Projeto local de um sistema de clubes de leitura. Usuários podem criar conta, r
 
 ## Rodar localmente
 
-Na raiz do projeto, execute:
+Pré-requisito: **Python 3.11** instalado. Se ainda não tiver essa versão, instale pelo PowerShell:
+
+```powershell
+winget install --exact --id Python.Python.3.11
+```
+
+Após a instalação, abra um novo terminal. Na raiz do projeto, execute:
 
 ```powershell
 .\run_local.ps1
 ```
+
+Se o Python estiver instalado em um local personalizado, informe o executável:
+
+```powershell
+.\run_local.ps1 -PythonPath 'C:\caminho\python.exe'
+```
+
+Os aliases `python` e `py` da Microsoft Store, sozinhos, não significam que o Python está instalado.
 
 O script prepara o ambiente Python quando necessário, inicializa o banco local e inicia o site em:
 

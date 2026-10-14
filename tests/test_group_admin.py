@@ -1,0 +1,90 @@
+import sqlite3
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.app.db import get_db
+from backend.app.deps import current_user
+from backend.app.routers.groups import create_group, router, select_cycle, update_progress
+from backend.app.schemas import CycleSelectInput, GroupCreateInput, ProgressInput
+from tests.test_selection import ROOT, add_book, prepare_group
+
+
+@pytest.fixture
+def admin_api():
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript((ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+    group_id, host_id, member_id = prepare_group(conn)
+    theme_id = conn.execute("SELECT id FROM themes").fetchone()[0]
+    book_id = add_book(conn, theme_id, "Leitura atual")
+    add_book(conn, theme_id, "Próxima leitura")
+    host = conn.execute("SELECT * FROM users WHERE id=?", (host_id,)).fetchone()
+    cycle = select_cycle(group_id, CycleSelectInput(book_id=book_id), user=host, conn=conn)
+    update_progress(group_id, ProgressInput(current_page=100), user=host, conn=conn)
+    other_group = create_group(GroupCreateInput(name="Outro clube"), user=host, conn=conn)
+    actor = {"id": host_id}
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: conn
+    app.dependency_overrides[current_user] = lambda: conn.execute("SELECT * FROM users WHERE id=?", (actor["id"],)).fetchone()
+    with TestClient(app) as client:
+        yield client, conn, actor, group_id, host_id, member_id, other_group["id"], cycle["id"]
+    conn.close()
+
+
+def test_delete_club_cascades_only_its_data_and_preserves_accounts_history_catalog(admin_api):
+    client, conn, _, group_id, _, _, other_id, _ = admin_api
+    response = client.delete(f"/api/groups/{group_id}")
+    assert response.status_code == 204
+    assert response.content == b""
+    assert conn.execute("SELECT id FROM reading_groups WHERE id=?", (group_id,)).fetchone() is None
+    for table in ("group_members", "reading_cycles"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table} WHERE group_id=?", (group_id,)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM reading_progress").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
+    assert conn.execute("SELECT COUNT(*) FROM user_read_books").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] == 2
+    assert client.get(f"/api/groups/{other_id}").status_code == 200
+    assert client.delete(f"/api/groups/{group_id}").status_code == 404
+
+
+def test_removing_inactive_member_revokes_access_and_unlocks_next_reading(admin_api):
+    client, conn, actor, group_id, host_id, member_id, _, cycle_id = admin_api
+    assert client.get(f"/api/groups/{group_id}").json()["current_cycle"]["all_finished"] is False
+    assert client.delete(f"/api/groups/{group_id}/members/{member_id}").status_code == 204
+    detail = client.get(f"/api/groups/{group_id}").json()
+    assert [member["id"] for member in detail["members"]] == [host_id]
+    assert detail["current_cycle"]["all_finished"] is True
+    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
+    actor["id"] = member_id
+    assert client.get(f"/api/groups/{group_id}").status_code == 403
+    assert client.put(f"/api/groups/{group_id}/progress", json={"current_page": 100, "cycle_id": cycle_id}).status_code == 403
+    actor["id"] = host_id
+    assert client.post(f"/api/groups/{group_id}/cycles", json={"expected_cycle_id": cycle_id}).status_code == 201
+
+
+def test_member_cannot_delete_club_or_remove_people(admin_api):
+    client, conn, actor, group_id, host_id, member_id, _, _ = admin_api
+    actor["id"] = member_id
+    assert client.delete(f"/api/groups/{group_id}").status_code == 403
+    assert client.delete(f"/api/groups/{group_id}/members/{host_id}").status_code == 403
+    assert client.delete(f"/api/groups/{group_id}/members/{member_id}").status_code == 403
+    assert conn.execute("SELECT COUNT(*) FROM group_members WHERE group_id=?", (group_id,)).fetchone()[0] == 2
+
+
+def test_host_cannot_be_removed_and_target_must_belong_to_club(admin_api):
+    client, conn, _, group_id, host_id, member_id, other_id, _ = admin_api
+    assert client.delete(f"/api/groups/{group_id}/members/{host_id}").status_code == 409
+    assert client.delete(f"/api/groups/{other_id}/members/{member_id}").status_code == 404
+    assert client.delete(f"/api/groups/{group_id}/members/99999").status_code == 404
+    assert conn.execute("SELECT COUNT(*) FROM group_members WHERE group_id=?", (group_id,)).fetchone()[0] == 2
+
+
+def test_administration_requires_authentication(admin_api):
+    client, _, _, group_id, _, member_id, _, _ = admin_api
+    del client.app.dependency_overrides[current_user]
+    assert client.delete(f"/api/groups/{group_id}").status_code == 401
+    assert client.delete(f"/api/groups/{group_id}/members/{member_id}").status_code == 401
