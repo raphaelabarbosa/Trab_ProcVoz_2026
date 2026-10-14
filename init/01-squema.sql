@@ -68,8 +68,6 @@ CREATE TABLE User_Book_History (
   CONSTRAINT fk_ubh_book FOREIGN KEY (book_id) REFERENCES Books (book_id)  ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-------------------------------------------------------------------------------------------------
-
 CREATE TABLE Club (
   club_id           INT AUTO_INCREMENT PRIMARY KEY,
   club_name         VARCHAR(80)  NOT NULL,
@@ -117,8 +115,6 @@ CREATE TABLE Invitation (
   CONSTRAINT fk_inv_invited FOREIGN KEY (invited_user_id)    REFERENCES `User` (user_id) ON DELETE CASCADE,
   CONSTRAINT fk_inv_by      FOREIGN KEY (invited_by_user_id) REFERENCES `User` (user_id)
 ) ENGINE=InnoDB;
-
--------------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE Draw (
   draw_id             INT AUTO_INCREMENT PRIMARY KEY,
