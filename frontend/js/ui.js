@@ -44,24 +44,26 @@ export function themeModeLabel(mode) {
 
 export function shell({ user, active = "home", content }) {
   const nav = [
-    ["home", "⌂", "Início", "#/"],
-    ["groups", "▤", "Clubes", "#/clubs"],
-    ["profile", "◉", "Meu perfil", "#/profile"],
+    ["home", "Início", "#/"],
+    ["groups", "Clubes", "#/clubs"],
+    ["profile", "Meu perfil", "#/profile"],
   ];
   return `
     <div class="shell">
-      <aside class="sidebar">
-        <a class="brand" href="#/" style="text-decoration:none;color:inherit">
-          <span class="brand-mark">B</span><span class="brand-text">BookClub</span>
-        </a>
-        <nav class="nav">
-          ${nav.map(([key, icon, label, href]) => `<button class="${active === key ? "active" : ""}" data-nav="${href}">${icon} &nbsp;${label}</button>`).join("")}
-        </nav>
-        <div class="sidebar-footer">
-          <div class="user-mini"><strong>${escapeHtml(user.name)}</strong><span>${escapeHtml(user.email)}</span></div>
-          <button class="btn btn-ghost" data-action="logout">Sair</button>
+      <header class="site-header">
+        <div class="site-header-inner">
+          <a class="brand" href="#/" aria-label="BookClub - início">
+            <span class="brand-text">BookClub<span class="brand-dot">.</span></span>
+          </a>
+          <nav class="nav" aria-label="Navegação principal">
+            ${nav.map(([key, label, href]) => `<button class="${active === key ? "active" : ""}" data-nav="${href}">${label}</button>`).join("")}
+          </nav>
+          <div class="header-actions">
+            <div class="user-mini"><strong>${escapeHtml(user.name)}</strong><span>${escapeHtml(user.email)}</span></div>
+            <button class="btn btn-ghost btn-compact" data-action="logout">Sair</button>
+          </div>
         </div>
-      </aside>
+      </header>
       <main class="main">${content}</main>
     </div>`;
 }
