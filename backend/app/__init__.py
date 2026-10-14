@@ -1,2 +1,0 @@
-"""Aplicação BookClub."""
-

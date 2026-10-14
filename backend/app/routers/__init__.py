@@ -1,2 +1,0 @@
-"""Rotas HTTP da aplicação."""
-
