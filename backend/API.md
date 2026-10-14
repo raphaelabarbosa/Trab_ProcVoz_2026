@@ -29,6 +29,8 @@ Base local: `http://127.0.0.1:8000`.
 - `POST /api/groups/join` — código de convite.
 - `POST /api/groups/{group_id}/join` — entrada em clube público.
 - `GET /api/groups/{group_id}`
+- `DELETE /api/groups/{group_id}` — somente o organizador; exclui o clube, suas associações, ciclos e progressos. Retorna `204`, preservando contas, catálogo e históricos pessoais.
+- `DELETE /api/groups/{group_id}/members/{member_id}` — somente o organizador; remove um membro e seu acesso ao clube. Retorna `204`; não permite remover o próprio organizador (`409`). Um membro ausente retorna `404`.
 - `GET /api/groups/{group_id}/selection-preview` — host.
 - `POST /api/groups/{group_id}/cycles` — host define o livro do ciclo; `book_id` é opcional. Sem `book_id`, o sistema sorteia uma opção elegível. Com `book_id`, o host escolhe manualmente entre os livros aprovados pela prévia.
 - `PUT /api/groups/{group_id}/progress` — membro atualiza a própria página. Ao atingir o total, registra o livro no histórico na mesma transação. A resposta contém o ciclo atualizado e `completed_now`, que é verdadeiro apenas quando essa chamada adiciona o livro ao histórico.

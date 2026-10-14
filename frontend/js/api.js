@@ -50,6 +50,8 @@ export const endpoints = {
   joinByCode: (inviteCode) => api("/api/groups/join", { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   joinGroup: (groupId, inviteCode = null) => api(`/api/groups/${groupId}/join`, { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   group: (groupId) => api(`/api/groups/${groupId}`),
+  deleteGroup: (groupId) => api(`/api/groups/${groupId}`, { method: "DELETE" }),
+  removeMember: (groupId, memberId) => api(`/api/groups/${groupId}/members/${memberId}`, { method: "DELETE" }),
   previewSelection: (groupId) => api(`/api/groups/${groupId}/selection-preview`),
   selectCycle: (groupId, cycleKey = null, bookId = null, expectedCycleId = null) => api(`/api/groups/${groupId}/cycles`, { method: "POST", body: JSON.stringify({ cycle_key: cycleKey, book_id: bookId, expected_cycle_id: expectedCycleId }) }),
   updateProgress: (groupId, currentPage, cycleId = null) => api(`/api/groups/${groupId}/progress`, { method: "PUT", body: JSON.stringify({ current_page: Number(currentPage), cycle_id: cycleId }) }),

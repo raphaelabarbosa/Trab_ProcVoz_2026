@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawBook } from "../frontend/js/draw.js";
-import { groupView } from "../frontend/js/views/group.js";
+import { administrationModal, groupView } from "../frontend/js/views/group.js";
 
 test("draws do not repeat before exhausting candidates, including across rounds", () => {
   const books = [1, 2, 3].map((id) => ({ id }));
@@ -49,4 +49,31 @@ test("next draw is available only when the current reading is finished by everyo
   assert.doesNotMatch(render(), /data-action="preview-selection"/);
   group.my_role = "member";
   assert.doesNotMatch(render(), /data-action="select-cycle"/);
+});
+
+test("administration controls are visible only to the host and cannot target the host", () => {
+  const group = { id: 7, name: "Clube", my_role: "host", history: [], members: [
+    { id: 1, name: "Organizador", role: "host" },
+    { id: 2, name: "Membro", role: "member" },
+  ] };
+  const html = groupView({ group, user: { id: 1 } });
+  assert.match(html, /data-action="delete-group"/);
+  assert.match(html, /data-remove-member="2"/);
+  assert.doesNotMatch(html, /data-remove-member="1"/);
+  group.my_role = "member";
+  const memberHtml = groupView({ group, user: { id: 2 } });
+  assert.doesNotMatch(memberHtml, /data-action="delete-group"|data-remove-member=/);
+});
+
+test("administration asks for confirmation with captured target ids and escaped names", () => {
+  const group = { id: 7, name: "Clube <teste>" };
+  const deletion = administrationModal(group);
+  assert.match(deletion, /data-form="delete-group" data-group-id="7"/);
+  assert.match(deletion, /não pode ser desfeita/);
+  assert.match(deletion, /Cancelar/);
+  assert.match(deletion, /Clube &lt;teste&gt;/);
+  const removal = administrationModal(group, { id: 2, name: "<Membro>" });
+  assert.match(removal, /data-form="remove-member" data-group-id="7" data-member-id="2"/);
+  assert.match(removal, /&lt;Membro&gt;/);
+  assert.match(removal, /perderá o acesso/);
 });

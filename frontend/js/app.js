@@ -4,7 +4,7 @@ import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toa
 import { drawBook } from "./draw.js";
 import { authView } from "./views/auth.js";
 import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js";
-import { groupView } from "./views/group.js";
+import { administrationModal, groupView } from "./views/group.js";
 import { profileView } from "./views/profile.js";
 
 
@@ -186,6 +186,12 @@ async function bootstrap() {
 
 
 document.addEventListener("click", async (event) => {
+  const removeMember = event.target.closest("[data-remove-member]");
+  if (removeMember && state.currentGroup?.my_role === "host") {
+    const member = state.currentGroup.members.find((item) => item.id === Number(removeMember.dataset.removeMember));
+    if (member && member.role !== "host") modal(administrationModal(state.currentGroup, member));
+    return;
+  }
   const autocompleteOption = event.target.closest("[data-book-autocomplete-index]");
   if (autocompleteOption) {
     const book = externalAutocompleteBooks[Number(autocompleteOption.dataset.bookAutocompleteIndex)];
@@ -273,6 +279,8 @@ document.addEventListener("click", async (event) => {
     modal(joinCodeModal());
   } else if (action === "close-modal") {
     closeModal();
+  } else if (action === "delete-group" && state.currentGroup?.my_role === "host") {
+    modal(administrationModal(state.currentGroup));
   } else if (action === "select-cycle" && state.currentGroup) {
     const button = event.target.closest("button");
     const groupId = state.currentGroup.id;
@@ -358,6 +366,38 @@ document.addEventListener("submit", async (event) => {
 
   try {
     switch (form.dataset.form) {
+      case "delete-group": {
+        const groupId = Number(form.dataset.groupId);
+        await endpoints.deleteGroup(groupId);
+        closeModal();
+        state.groups = state.groups.filter((group) => group.id !== groupId);
+        if (state.currentGroup?.id === groupId) {
+          state.currentGroup = null;
+          state.selectionPreview = null;
+          state.drawnBook = null;
+          state.drawnBookIds.clear();
+        }
+        location.hash = "#/clubs";
+        await renderRoute();
+        toast("Clube excluído.");
+        break;
+      }
+      case "remove-member": {
+        const groupId = Number(form.dataset.groupId);
+        await endpoints.removeMember(groupId, Number(form.dataset.memberId));
+        closeModal();
+        const group = await endpoints.group(groupId);
+        state.groups = state.groups.map((item) => item.id === groupId ? { ...item, member_count: group.members.length } : item);
+        if (state.user && route().name === "group" && route().id === groupId) {
+          state.currentGroup = group;
+          state.selectionPreview = null;
+          state.drawnBook = null;
+          state.drawnBookIds.clear();
+          renderGroup();
+        }
+        toast("Membro removido do clube.");
+        break;
+      }
       case "auth": {
         const wasRegister = state.authMode === "register";
         const payload = { email: data.get("email"), password: data.get("password") };

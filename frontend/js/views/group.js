@@ -117,10 +117,24 @@ export function groupView({ group, user, preview, drawnBook = null }) {
         <div class="eyebrow">Comunidade</div>
         <h3>${group.members.length} membro(s)</h3>
         <div class="member-list">
-          ${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${initials(member.name)}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Host" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : ""}</div>`).join("")}
+          ${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}
         </div>
         <div class="section small muted">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</div>
+        ${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger" data-action="delete-group">Excluir clube</button></div>` : ""}
       </aside>
     </div>`;
+}
+
+export function administrationModal(group, member = null) {
+  const removing = Boolean(member);
+  return `<div class="modal-head"><h2>${removing ? "Remover membro?" : "Excluir clube?"}</h2></div>
+    <p>${removing ? `Deseja remover <strong>${escapeHtml(member.name)}</strong> do clube <strong>${escapeHtml(group.name)}</strong>? Essa pessoa perderá o acesso ao clube.` : `Deseja excluir <strong>${escapeHtml(group.name)}</strong>? Todos os ciclos e progressos deste clube serão apagados. Essa ação não pode ser desfeita.`}</p>
+    <p class="muted small">As contas e os históricos pessoais de livros lidos serão preservados.</p>
+    <form data-form="${removing ? "remove-member" : "delete-group"}" data-group-id="${group.id}" ${removing ? `data-member-id="${member.id}"` : ""}>
+      <div class="card-actions">
+        <button class="btn btn-ghost" type="button" data-action="close-modal">Cancelar</button>
+        <button class="btn btn-danger" type="submit">${removing ? "Remover membro" : "Excluir clube definitivamente"}</button>
+      </div>
+    </form>`;
 }
 

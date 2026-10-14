@@ -4,7 +4,7 @@ import secrets
 import sqlite3
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from ..db import get_db
 from ..deps import current_user
@@ -55,7 +55,15 @@ def _require_member(conn: sqlite3.Connection, group_id: int, user_id: int) -> sq
 def _require_host(conn: sqlite3.Connection, group_id: int, user_id: int) -> None:
     member = _require_member(conn, group_id, user_id)
     if member["role"] != "host":
-        raise HTTPException(status_code=403, detail="Apenas o host pode definir o próximo livro.")
+        raise HTTPException(status_code=403, detail="Apenas o organizador pode administrar este clube.")
+
+
+def _require_group_host(conn: sqlite3.Connection, group_id: int, user_id: int) -> sqlite3.Row:
+    group = conn.execute("SELECT * FROM reading_groups WHERE id=?", (group_id,)).fetchone()
+    if not group:
+        raise HTTPException(status_code=404, detail="Clube não encontrado.")
+    _require_host(conn, group_id, user_id)
+    return group
 
 
 def _cycle_payload(conn: sqlite3.Connection, cycle: sqlite3.Row) -> dict:
@@ -259,6 +267,41 @@ def group_detail(
     return _group_detail(conn, group_id, user["id"])
 
 
+@router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_group(
+    group_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_group_host(conn, group_id, user["id"])
+        # Foreign keys cascade to memberships, cycles and their progress only.
+        conn.execute("DELETE FROM reading_groups WHERE id=?", (group_id,))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/{group_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_member(
+    group_id: int,
+    member_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        group = _require_group_host(conn, group_id, user["id"])
+        member = _membership(conn, group_id, member_id)
+        if not member:
+            raise HTTPException(status_code=404, detail="Membro não encontrado neste clube.")
+        if member["role"] == "host" or member_id == group["host_user_id"]:
+            raise HTTPException(status_code=409, detail="O organizador não pode ser removido do próprio clube.")
+        conn.execute("DELETE FROM group_members WHERE group_id=? AND user_id=?", (group_id, member_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/{group_id}/selection-preview")
 def selection_preview(
     group_id: int,
@@ -282,12 +325,12 @@ def select_cycle(
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
-    _require_host(conn, group_id, user["id"])
     # Serialize the completion check and creation so concurrent confirmations
     # cannot start two new readings from the same completed cycle.
     with conn:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
+        _require_host(conn, group_id, user["id"])
         return _select_cycle(conn, group_id, payload)
 
 
@@ -351,10 +394,10 @@ def update_progress(
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
-    _require_member(conn, group_id, user["id"])
     with conn:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
+        _require_member(conn, group_id, user["id"])
         return _update_progress(conn, group_id, payload, user)
 
 

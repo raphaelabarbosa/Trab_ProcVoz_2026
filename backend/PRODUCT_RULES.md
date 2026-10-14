@@ -13,6 +13,10 @@
 - Um clube pode ser público ou privado.
 - Clube privado pode ser acessado pelo código de convite.
 - O modo de tema é um entre: livre, fixo ou baseado nas preferências dos membros.
+- Somente o organizador pode excluir o clube ou remover membros, com confirmação na interface.
+- Excluir o clube apaga suas associações, ciclos e progressos, preservando contas, catálogo e históricos pessoais de leitura.
+- O organizador não pode ser removido. Pessoas removidas perdem o acesso e deixam de participar da seleção e da verificação de conclusão coletiva.
+- A remoção preserva a conta e o histórico pessoal. Uma nova entrada segue as regras existentes: clube público ou código de convite válido para clube privado.
 
 ## Seleção
 
