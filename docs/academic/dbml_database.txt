@@ -1,0 +1,124 @@
+
+Project book_club {
+  database_type: 'SQLite'
+  Note: 'Modelagem do sistema de clube de leitura'
+}
+
+Table users {
+  id integer [pk, increment]
+  name text [not null]
+  email text [not null, unique]
+  password_hash text [not null]
+  password_salt text [not null]
+  created_at text [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at text [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table sessions {
+  token_hash text [pk]
+  user_id integer [not null, ref: > users.id]
+  expires_at text [not null]
+  created_at text [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table themes {
+  id integer [pk, increment]
+  name text [not null, unique]
+}
+
+Table user_theme_preferences {
+  user_id integer [not null, ref: > users.id]
+  theme_id integer [not null, ref: > themes.id]
+
+  indexes {
+    (user_id, theme_id) [pk]
+  }
+}
+
+Table books {
+  id integer [pk, increment]
+  title text [not null]
+  author text [not null]
+  page_count integer [not null, note: 'CHECK (page_count > 0)']
+  isbn text
+  cover_url text
+  external_source text
+  external_id text
+  created_at text [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (external_source, external_id) [unique]
+  }
+}
+
+Table book_themes {
+  book_id integer [not null, ref: > books.id]
+  theme_id integer [not null, ref: > themes.id]
+
+  indexes {
+    (book_id, theme_id) [pk]
+  }
+}
+
+Table user_read_books {
+  user_id integer [not null, ref: > users.id]
+  book_id integer [not null, ref: > books.id]
+  finished_at text
+
+  indexes {
+    (user_id, book_id) [pk]
+  }
+}
+
+Table reading_groups {
+  id integer [pk, increment]
+  name text [not null]
+  description text [not null, default: '']
+  host_user_id integer [not null, ref: > users.id]
+  visibility text [not null, note: "CHECK (visibility IN ('public', 'private'))"]
+  theme_mode text [not null, note: "CHECK (theme_mode IN ('free', 'fixed', 'rotating_match'))"]
+  fixed_theme_id integer [ref: > themes.id]
+  invite_code text [unique]
+  created_at text [not null, default: `CURRENT_TIMESTAMP`]
+
+  Note: 'CHECK: theme_mode <> fixed OR fixed_theme_id IS NOT NULL'
+}
+
+Table group_members {
+  group_id integer [not null, ref: > reading_groups.id]
+  user_id integer [not null, ref: > users.id]
+  role text [not null, note: "CHECK (role IN ('host', 'member'))"]
+  joined_at text [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (group_id, user_id) [pk]
+  }
+}
+
+Table reading_cycles {
+  id integer [pk, increment]
+  group_id integer [not null, ref: > reading_groups.id]
+  cycle_key text [not null]
+  theme_id integer [ref: > themes.id]
+  selected_book_id integer [not null, ref: > books.id]
+  reread_required integer [not null, default: 0, note: 'CHECK (reread_required IN (0, 1))']
+  selection_reason text [not null]
+  created_at text [not null, default: `CURRENT_TIMESTAMP`]
+  closed_at text
+
+  indexes {
+    (group_id, cycle_key) [unique]
+  }
+}
+
+Table reading_progress {
+  cycle_id integer [not null, ref: > reading_cycles.id]
+  user_id integer [not null, ref: > users.id]
+  current_page integer [not null, default: 0, note: 'CHECK (current_page >= 0)']
+  updated_at text [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (cycle_id, user_id) [pk]
+  }
+}
+
