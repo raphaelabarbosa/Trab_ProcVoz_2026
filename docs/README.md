@@ -1,15 +1,12 @@
-# Documentação acadêmica
+# Documentação
 
-Esta pasta fica reservada ao material acadêmico do trabalho.
+Materiais de referência do projeto estão agrupados por finalidade:
 
-## Arquivos
+- [`academic/`](./academic/): relatório, apresentação e roteiro de evolução acadêmica.
+- [`planning/`](./planning/): diagramas e planejamento funcional.
 
-- `relatorio.md`: conteúdo do relatório.
-- `slide.md`: conteúdo da apresentação.
+Documentação técnica específica permanece junto ao componente correspondente:
 
-A documentação técnica foi colocada junto da área correspondente:
-
-- API, arquitetura e regras de negócio: `backend/`.
-- Banco e estratégia de catálogo: `database/`.
-- Interface: `frontend/`.
-- Testes: `tests/`.
+- Backend: `backend/` (`API.md`, `ARCHITECTURE.md` e `PRODUCT_RULES.md`).
+- Banco de dados: `database/` (`DATABASE_DESIGN.md` e `CATALOG_STRATEGY.md`).
+- Frontend e testes: respectivos `README.md` e `ROADMAP.md`.

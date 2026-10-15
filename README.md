@@ -23,17 +23,20 @@ Conta de demonstração:
 
 ```text
 Trab_ProcVoz_2026/
-├─ frontend/       interface web
 ├─ backend/        API e regras de negócio
-├─ database/       SQLite, esquema e seed
-├─ tests/          testes automatizados
-├─ docs/           relatório e material acadêmico
-├─ Plan/           diagramas e planejamento funcional
+│  └─ app/         aplicação FastAPI, rotas e serviços
+├─ database/       inicialização, esquema e seed SQLite
+├─ frontend/       interface web e módulos JavaScript
+├─ tests/          testes automatizados do projeto
+├─ docs/
+│  ├─ academic/    relatório e apresentação
+│  └─ planning/    diagramas e planejamento funcional
+├─ requirements.txt
 ├─ run_local.ps1   inicialização local
 └─ ROADMAP.md      evolução geral do projeto
 ```
 
-Cada pasta principal possui um `README.md` explicando sua função e um `ROADMAP.md` com as próximas etapas daquela área.
+O índice de documentação está em `docs/README.md`. Guias específicos de API, arquitetura, regras do produto e banco permanecem junto às áreas correspondentes.
 
 ## Funcionalidades do MVP
 
