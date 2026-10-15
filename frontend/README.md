@@ -11,5 +11,19 @@ Interface web local feita com HTML, CSS e JavaScript em módulos ES. A opção s
 - Área do host para pré-visualizar o cálculo e definir o livro.
 - Perfil com edição das preferências e histórico filtrável por tema.
 
-Todos os requests ficam em `js/api.js`; cada tela fica em `js/views/`.
+## Organização
+
+```text
+frontend/
+├─ index.html        página única
+├─ styles.css        estilos
+└─ js/
+   ├─ app.js         inicialização, navegação entre telas e eventos
+   ├─ api.js         todas as chamadas HTTP
+   ├─ state.js       estado compartilhado
+   ├─ ui.js          componentes e helpers de interface
+   └─ views/         telas: auth, dashboard, group e profile
+```
+
+O frontend é servido como arquivos estáticos pelo próprio FastAPI, na mesma origem da API.
 

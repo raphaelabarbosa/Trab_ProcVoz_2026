@@ -2,6 +2,21 @@
 
 O desenvolvimento local usa SQLite em `database/library.db`. O arquivo é gerado por `init_db.py` e não deve ser versionado.
 
+## Arquivos
+
+- `schema.sql`: esquema relacional.
+- `seed.sql`: temas e catálogo inicial.
+- `init_db.py`: cria o banco, aplica esquema/seed e, opcionalmente, os dados de demonstração.
+
+## Configuração
+
+| Variável | Padrão | Função |
+|---|---|---|
+| `BOOKCLUB_DB_PATH` | `database/library.db` | Local do arquivo SQLite. |
+| `BOOKCLUB_SEED_DEMO` | `1` | `0` omite usuários e clube de demonstração. |
+
+No Docker, o banco fica em `/data/library.db`, dentro do volume `bookclub-data`, e a demo é desativada. Não use `docker compose down -v`, pois isso apaga o volume.
+
 O esquema mantém entidades separadas para usuários, temas, livros, clubes, membros, ciclos mensais e progresso. As relações N:N ficam em tabelas associativas, evitando listas serializadas dentro de usuários ou grupos.
 
 ## Inicialização
@@ -11,6 +26,8 @@ python .\database\init_db.py
 ```
 
 Use `--reset` para recriar completamente a base local.
+
+Documentos de apoio: [`DATABASE_DESIGN.md`](./DATABASE_DESIGN.md), [`CATALOG_STRATEGY.md`](./CATALOG_STRATEGY.md) e [`ROADMAP.md`](./ROADMAP.md).
 
 ## Por que SQLite agora
 

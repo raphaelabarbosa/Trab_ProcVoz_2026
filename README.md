@@ -43,12 +43,32 @@ Trab_ProcVoz_2026/
 ├─ docs/
 │  ├─ academic/    relatório e apresentação
 │  └─ planning/    diagramas e planejamento funcional
-├─ requirements.txt
-├─ run_local.ps1   inicialização local
-└─ ROADMAP.md      evolução geral do projeto
+├─ Dockerfile          imagem da aplicação (API + frontend estático)
+├─ docker-compose.yml  serviços `app` e `tunnel`
+├─ requirements.txt    dependências Python
+├─ run_local.ps1       inicialização local (Windows)
+└─ ROADMAP.md          evolução geral do projeto
 ```
 
-O índice de documentação está em `docs/README.md`. Guias específicos de API, arquitetura, regras do produto e banco permanecem junto às áreas correspondentes.
+O índice de documentação está em [`docs/README.md`](./docs/README.md). Guias específicos de API, arquitetura, regras do produto e banco permanecem junto às áreas correspondentes:
+
+- [`backend/README.md`](./backend/README.md), [`backend/API.md`](./backend/API.md), [`backend/ARCHITECTURE.md`](./backend/ARCHITECTURE.md), [`backend/PRODUCT_RULES.md`](./backend/PRODUCT_RULES.md)
+- [`database/README.md`](./database/README.md), [`database/DATABASE_DESIGN.md`](./database/DATABASE_DESIGN.md), [`database/CATALOG_STRATEGY.md`](./database/CATALOG_STRATEGY.md)
+- [`frontend/README.md`](./frontend/README.md) e [`tests/README.md`](./tests/README.md)
+
+## Variáveis de ambiente
+
+| Variável | Padrão | Função |
+|---|---|---|
+| `BOOKCLUB_DB_PATH` | `database/library.db` | Caminho do arquivo SQLite. |
+| `BOOKCLUB_SEED_DEMO` | `1` | Use `0` para não criar as contas/clube de demonstração. |
+
+## Testes
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q
+```
 
 ## Funcionalidades do MVP
 
@@ -67,4 +87,6 @@ O índice de documentação está em `docs/README.md`. Guias específicos de API
 - Frontend: HTML, CSS e JavaScript modular.
 - Backend: FastAPI/Python.
 - Banco: SQLite.
+- Catálogo externo: Open Library (busca sob demanda).
 - Testes: pytest.
+- Deploy: Docker Compose + Cloudflare Quick Tunnel.

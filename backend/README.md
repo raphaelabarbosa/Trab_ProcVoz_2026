@@ -7,14 +7,30 @@ API FastAPI responsável por autenticação, perfis, catálogo, clubes, cálculo
 ```text
 backend/app/
 ├─ main.py           inicialização e rotas
-├─ config.py         caminhos/configuração local
+├─ config.py         caminhos/configuração (`BOOKCLUB_DB_PATH`)
 ├─ db.py             conexão SQLite
-├─ security.py       senha e sessões
+├─ security.py       hash de senha e sessões
 ├─ deps.py           dependências de autenticação
 ├─ schemas.py        contratos de entrada
-├─ routers/          endpoints por domínio
-└─ services/         regras de negócio, incluindo seleção de livro
+├─ routers/          endpoints por domínio (auth, users, books, groups)
+└─ services/
+   ├─ selection.py   cálculo do pool e escolha do livro
+   └─ open_library.py busca e normalização de livros do Open Library
 ```
 
-Com o servidor ativo, a documentação automática da API fica em `http://127.0.0.1:8000/docs`.
+O `main.py` também serve o frontend estático e cria o banco na primeira execução, caso ele não exista.
+
+## Documentação relacionada
+
+- [`API.md`](./API.md): endpoints do MVP.
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md): camadas e fluxo de seleção.
+- [`PRODUCT_RULES.md`](./PRODUCT_RULES.md): regras funcionais.
+- [`ROADMAP.md`](./ROADMAP.md): próximas etapas.
+
+## Execução
+
+- Local: `.\run_local.ps1` (veja o README da raiz).
+- Docker: `docker compose up -d --build`; a API escuta na porta 8000 apenas dentro da rede do Compose.
+
+Com o servidor ativo, a documentação automática da API fica em `/docs`.
 
