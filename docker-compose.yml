@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      BOOKCLUB_DB_PATH: /data/library.db
+      BOOKCLUB_SEED_DEMO: "0"
+    volumes:
+      - bookclub-data:/data
+    # Sem "ports": a aplicação não é publicada no IP do servidor.
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://app:8000
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  bookclub-data:

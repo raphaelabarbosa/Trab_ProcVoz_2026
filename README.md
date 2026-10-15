@@ -19,6 +19,18 @@ Conta de demonstração:
 - E-mail: `ana@example.com`
 - Senha: `demo1234`
 
+## Rodar no servidor (Docker)
+
+```bash
+docker compose up -d --build
+docker compose logs tunnel | grep trycloudflare.com   # URL pública
+```
+
+- Nenhuma porta é publicada no host: o acesso externo passa por um Cloudflare Quick Tunnel (saída HTTPS), então o IP do servidor não é exposto.
+- O endereço `*.trycloudflare.com` muda sempre que o container `tunnel` é recriado. Para um endereço fixo é necessário um domínio próprio (Cloudflare Tunnel nomeado).
+- O banco fica no volume `bookclub-data` (`/data/library.db`) e a conta demo não é criada (`BOOKCLUB_SEED_DEMO=0`). Evite `docker compose down -v`, que apaga o volume.
+- Quick Tunnels são sem SLA e indicados para demonstração.
+
 ## Estrutura
 
 ```text

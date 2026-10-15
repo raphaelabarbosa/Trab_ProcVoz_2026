@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import secrets
 import sqlite3
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = ROOT / "library.db"
+DB_PATH = Path(os.environ.get("BOOKCLUB_DB_PATH") or ROOT / "library.db")
+SEED_DEMO = os.environ.get("BOOKCLUB_SEED_DEMO", "1") != "0"
 
 
 def hash_password(password: str, salt_hex: str | None = None) -> tuple[str, str]:
@@ -64,7 +66,8 @@ def initialize(reset: bool = False) -> None:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
         conn.executescript((ROOT / "seed.sql").read_text(encoding="utf-8"))
-        seed_demo_data(conn)
+        if SEED_DEMO:
+            seed_demo_data(conn)
         conn.commit()
     finally:
         conn.close()
