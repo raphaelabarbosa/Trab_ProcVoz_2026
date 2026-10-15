@@ -29,6 +29,17 @@ export function modal(content) {
   });
 }
 
+export function celebrateCompletion(title) {
+  modal(`<div class="completion" role="status">
+    <div class="completion-confetti" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<span style="--i:${i}"></span>`).join("")}</div>
+    <div class="completion-mark" aria-hidden="true">✓</div>
+    <h2>Você terminou este livro!</h2>
+    <p><strong>${escapeHtml(title)}</strong> foi adicionado ao seu histórico de livros lidos.</p>
+    <button class="btn btn-primary" data-action="close-modal" autofocus>Continuar</button>
+  </div>`);
+  document.querySelector(".completion button")?.focus();
+}
+
 export function closeModal() {
   const root = document.querySelector("#modal-root");
   if (root) root.innerHTML = "";

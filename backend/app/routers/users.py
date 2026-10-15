@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from ..db import get_db
 from ..deps import current_user
-from ..schemas import ProfileUpdateInput
+from ..schemas import ProfileUpdateInput, SkoobImportInput
+from ..services.skoob import SkoobAuthError, SkoobUnavailableError, fetch_read_books
 
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -105,6 +106,104 @@ def add_read_book(
     return {"ok": True, "book_id": book_id}
 
 
+@router.post("/me/read-books/import-skoob")
+def import_skoob_read_books(
+    payload: SkoobImportInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    try:
+        skoob_books = fetch_read_books(payload.token)
+    except SkoobAuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SkoobUnavailableError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    created_books = 0
+    marked_read = 0
+    already_read = 0
+    skipped = 0
+
+    for imported in skoob_books:
+        existing = conn.execute(
+            """
+            SELECT id FROM books
+            WHERE external_source='skoob' AND external_id=?
+            LIMIT 1
+            """,
+            (imported["external_id"],),
+        ).fetchone()
+
+        if not existing and imported["isbn"]:
+            existing = conn.execute(
+                "SELECT id FROM books WHERE isbn=? AND COALESCE(external_source, '') <> 'seed' LIMIT 1",
+                (imported["isbn"],),
+            ).fetchone()
+
+        if not existing:
+            existing = conn.execute(
+                """
+                SELECT id FROM books
+                WHERE LOWER(TRIM(title))=LOWER(TRIM(?))
+                  AND LOWER(TRIM(author))=LOWER(TRIM(?))
+                  AND COALESCE(external_source, '') <> 'seed'
+                LIMIT 1
+                """,
+                (imported["title"], imported["author"]),
+            ).fetchone()
+
+        if existing:
+            book_id = existing["id"]
+        else:
+            if not imported["page_count"]:
+                skipped += 1
+                continue
+            cur = conn.execute(
+                """
+                INSERT INTO books(title, author, page_count, isbn, cover_url, external_source, external_id)
+                VALUES (?, ?, ?, ?, ?, 'skoob', ?)
+                """,
+                (
+                    imported["title"],
+                    imported["author"],
+                    imported["page_count"],
+                    imported["isbn"],
+                    imported["cover_url"],
+                    imported["external_id"],
+                ),
+            )
+            book_id = cur.lastrowid
+            created_books += 1
+
+        current = conn.execute(
+            "SELECT finished_at FROM user_read_books WHERE user_id=? AND book_id=?",
+            (user["id"], book_id),
+        ).fetchone()
+        if current:
+            already_read += 1
+            if not current["finished_at"] and imported["finished_at"]:
+                conn.execute(
+                    "UPDATE user_read_books SET finished_at=? WHERE user_id=? AND book_id=?",
+                    (imported["finished_at"], user["id"], book_id),
+                )
+            continue
+
+        conn.execute(
+            "INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, ?)",
+            (user["id"], book_id, imported["finished_at"]),
+        )
+        marked_read += 1
+
+    conn.commit()
+    return {
+        "found": len(skoob_books),
+        "created_books": created_books,
+        "marked_read": marked_read,
+        "already_read": already_read,
+        "skipped": skipped,
+    }
+
+
 @router.delete("/me/read-books/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_read_book(
     book_id: int,
@@ -114,4 +213,3 @@ def remove_read_book(
     conn.execute("DELETE FROM user_read_books WHERE user_id=? AND book_id=?", (user["id"], book_id))
     conn.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-

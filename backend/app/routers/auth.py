@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.security import HTTPAuthorizationCredentials
 
 from ..db import get_db
+from ..deps import bearer
 from ..schemas import LoginInput, RegisterInput
-from ..security import create_session, hash_password, verify_password
+from ..security import create_session, hash_password, revoke_session, verify_password
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -70,4 +72,14 @@ def login(payload: LoginInput, conn: sqlite3.Connection = Depends(get_db)) -> di
     if not user or not verify_password(payload.password, user["password_hash"], user["password_salt"]):
         raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
     return {"token": create_session(conn, user["id"]), "user": _basic_user(user)}
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    if credentials and credentials.scheme.lower() == "bearer":
+        revoke_session(conn, credentials.credentials)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 

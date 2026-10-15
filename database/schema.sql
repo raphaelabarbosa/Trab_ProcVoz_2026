@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS reading_cycles (
     reread_required INTEGER NOT NULL DEFAULT 0 CHECK(reread_required IN (0, 1)),
     selection_reason TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    closed_at TEXT,
     UNIQUE(group_id, cycle_key)
 );
 

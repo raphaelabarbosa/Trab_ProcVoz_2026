@@ -1,3 +1,5 @@
+param([string]$PythonPath)
+
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -23,20 +25,35 @@ function Test-ProjectPython {
 }
 
 function Find-Python311 {
+    if ($PythonPath) {
+        if (Test-Python311 $PythonPath) {
+            return $PythonPath
+        }
+        throw "O caminho informado em -PythonPath deve apontar para um Python 3.11 funcional."
+    }
+
     $candidates = @(
         "C:\Program Files\Python311\python.exe",
-        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe")
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe"),
+        "C:\Python311\python.exe"
     )
 
+    foreach ($commandName in @("python", "python3")) {
+        $command = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue
+        if ($command -and $command.Source -notlike "*\Microsoft\WindowsApps\*") {
+            $candidates += $command.Source
+        }
+    }
+
     foreach ($candidate in $candidates) {
-        if (Test-Path $candidate) {
+        if (Test-Python311 $candidate) {
             return $candidate
         }
     }
 
     try {
         $launcherPython = & py -3.11 -c "import sys; print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $launcherPython) {
+        if ($LASTEXITCODE -eq 0 -and $launcherPython -and (Test-Python311 $launcherPython.Trim())) {
             return $launcherPython.Trim()
         }
     }
@@ -46,10 +63,29 @@ function Find-Python311 {
     return $null
 }
 
+function Test-Python311 {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return $false
+    }
+    try {
+        & $Path -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 11) else 1)" *> $null
+        return ($LASTEXITCODE -eq 0)
+    }
+    catch {
+        return $false
+    }
+}
+
 if (-not (Test-ProjectPython $venvPython)) {
     $python311 = Find-Python311
     if (-not $python311) {
-        throw "Python 3.11 nao encontrado. Instale o Python 3.11 e execute este script novamente."
+        throw @"
+Python 3.11 nao encontrado. Os aliases da Microsoft Store nao substituem uma instalacao do Python.
+Instale pelo PowerShell: winget install --exact --id Python.Python.3.11
+Depois abra um novo terminal e execute .\run_local.ps1 novamente.
+Para uma instalacao em outro local: .\run_local.ps1 -PythonPath 'C:\caminho\python.exe'
+"@
     }
 
     Write-Host "Preparando ambiente Python 3.11 local..."
@@ -81,4 +117,4 @@ Write-Host "BookClub rodando em http://127.0.0.1:8000"
 Write-Host "Pressione Ctrl+C para encerrar."
 Write-Host ""
 
-& $venvPython -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+& $venvPython -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload

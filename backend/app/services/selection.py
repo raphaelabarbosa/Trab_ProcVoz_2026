@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import secrets
 import sqlite3
+import httpx
 from dataclasses import asdict, dataclass
+
+from .book_import import persist_open_library_book
+from .open_library import search_open_library
 
 
 @dataclass
@@ -32,7 +36,7 @@ def _book_dict(row: sqlite3.Row) -> dict:
 def resolve_theme(conn: sqlite3.Connection, group: sqlite3.Row) -> tuple[dict | None, str]:
     mode = group["theme_mode"]
     if mode == "free":
-        return None, "Tema livre: todo o catálogo participa do cálculo."
+        return None, "Tema livre: todos os livros disponíveis participam do cálculo."
 
     if mode == "fixed":
         theme = conn.execute("SELECT id, name FROM themes WHERE id=?", (group["fixed_theme_id"],)).fetchone()
@@ -74,6 +78,17 @@ def preview_selection(
         raise ValueError("Grupo não encontrado")
 
     theme, reason = resolve_theme(conn, group)
+    query = theme["name"] if theme else "literatura"
+    try:
+        for discovered in search_open_library(query, limit=18):
+            persist_open_library_book(
+                conn,
+                discovered,
+                extra_theme_names=(theme["name"],) if theme else (),
+            )
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        # A seleção continua disponível com os livros locais quando o catálogo público falha.
+        pass
     if theme:
         eligible_rows = conn.execute(
             """
@@ -81,12 +96,15 @@ def preview_selection(
             FROM books b
             JOIN book_themes bt ON bt.book_id = b.id
             WHERE bt.theme_id = ?
+              AND COALESCE(b.external_source, '') <> 'seed'
             ORDER BY b.title
             """,
             (theme["id"],),
         ).fetchall()
     else:
-        eligible_rows = conn.execute("SELECT * FROM books ORDER BY title").fetchall()
+        eligible_rows = conn.execute(
+            "SELECT * FROM books WHERE COALESCE(external_source, '') <> 'seed' ORDER BY title"
+        ).fetchall()
 
     if not eligible_rows:
         return SelectionPreview(theme, 0, 0, False, True, [], reason)
@@ -133,6 +151,6 @@ def preview_selection(
 def choose_book(conn: sqlite3.Connection, group_id: int) -> tuple[dict, SelectionPreview]:
     preview = preview_selection(conn, group_id, candidate_limit=None)
     if preview.no_catalog_books or not preview.candidates:
-        raise ValueError("Não há livros cadastrados no catálogo para o tema deste clube.")
+        raise ValueError("Não encontramos livros disponíveis para este ciclo.")
     return secrets.choice(preview.candidates), preview
 

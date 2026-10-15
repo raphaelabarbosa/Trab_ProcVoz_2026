@@ -7,7 +7,10 @@ export const state = {
   groups: [],
   readBooks: [],
   currentGroup: null,
+  groupTab: "overview",
   selectionPreview: null,
+  drawnBook: null,
+  drawnBookIds: new Set(),
   authMode: "login",
   profileFilterThemeId: "",
 };
@@ -19,7 +22,10 @@ export function resetPrivateState() {
   state.externalQuery = "";
   state.readBooks = [];
   state.currentGroup = null;
+  state.groupTab = "overview";
   state.selectionPreview = null;
+  state.drawnBook = null;
+  state.drawnBookIds.clear();
   state.profileFilterThemeId = "";
 }
 

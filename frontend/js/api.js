@@ -1,12 +1,16 @@
 const TOKEN_KEY = "bookclub_token";
 
+// Tokens antigos eram persistidos entre visitas. Removemos esse legado para
+// que uma nova sessão do navegador sempre comece pela tela de login.
+localStorage.removeItem(TOKEN_KEY);
+
 export const session = {
-  get token() { return localStorage.getItem(TOKEN_KEY); },
+  get token() { return sessionStorage.getItem(TOKEN_KEY); },
   set token(value) {
-    if (value) localStorage.setItem(TOKEN_KEY, value);
-    else localStorage.removeItem(TOKEN_KEY);
+    if (value) sessionStorage.setItem(TOKEN_KEY, value);
+    else sessionStorage.removeItem(TOKEN_KEY);
   },
-  clear() { localStorage.removeItem(TOKEN_KEY); },
+  clear() { sessionStorage.removeItem(TOKEN_KEY); },
 };
 
 export async function api(path, options = {}) {
@@ -40,18 +44,26 @@ export const endpoints = {
   importExternalBook: (book) => api("/api/books/external/import", { method: "POST", body: JSON.stringify(book) }),
   login: (payload) => api("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   register: (payload) => api("/api/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  logout: () => api("/api/auth/logout", { method: "POST" }),
   me: () => api("/api/users/me"),
   updateProfile: (payload) => api("/api/users/me/profile", { method: "PUT", body: JSON.stringify(payload) }),
   readBooks: (themeId = "") => api(`/api/users/me/read-books${themeId ? `?theme_id=${themeId}` : ""}`),
   addReadBook: (bookId) => api(`/api/users/me/read-books/${bookId}`, { method: "POST" }),
   removeReadBook: (bookId) => api(`/api/users/me/read-books/${bookId}`, { method: "DELETE" }),
+  importSkoobReadBooks: (token) => api("/api/users/me/read-books/import-skoob", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  }),
   groups: () => api("/api/groups"),
   createGroup: (payload) => api("/api/groups", { method: "POST", body: JSON.stringify(payload) }),
   joinByCode: (inviteCode) => api("/api/groups/join", { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   joinGroup: (groupId, inviteCode = null) => api(`/api/groups/${groupId}/join`, { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   group: (groupId) => api(`/api/groups/${groupId}`),
+  deleteGroup: (groupId) => api(`/api/groups/${groupId}`, { method: "DELETE" }),
+  removeMember: (groupId, memberId) => api(`/api/groups/${groupId}/members/${memberId}`, { method: "DELETE" }),
   previewSelection: (groupId) => api(`/api/groups/${groupId}/selection-preview`),
-  selectCycle: (groupId, cycleKey = null, bookId = null) => api(`/api/groups/${groupId}/cycles`, { method: "POST", body: JSON.stringify({ cycle_key: cycleKey, book_id: bookId }) }),
-  updateProgress: (groupId, currentPage) => api(`/api/groups/${groupId}/progress`, { method: "PUT", body: JSON.stringify({ current_page: Number(currentPage) }) }),
+  selectCycle: (groupId, cycleKey = null, bookId = null, expectedCycleId = null) => api(`/api/groups/${groupId}/cycles`, { method: "POST", body: JSON.stringify({ cycle_key: cycleKey, book_id: bookId, expected_cycle_id: expectedCycleId }) }),
+  closeCycle: (groupId, cycleId) => api(`/api/groups/${groupId}/cycles/${cycleId}/close`, { method: "POST" }),
+  updateProgress: (groupId, currentPage, cycleId = null) => api(`/api/groups/${groupId}/progress`, { method: "PUT", body: JSON.stringify({ current_page: Number(currentPage), cycle_id: cycleId }) }),
 };
 
