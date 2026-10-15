@@ -1,21 +1,14 @@
----
-marp: true
-theme: default
-paginate: true
+# Slide do Trabalho de Processamento de Voz
 
----
+## Slide 1 — Título
 
-# BookClub
+**Trabalho de Processamento de Voz**
 
-## Plataforma para clubes do livro
+2026.1
 
-**Trabalho de Processamento de Voz — 2026.1**
+**Membros:** [Nome 1, Nome 2, Nome 3]
 
-Raphaela Barbosa · Pedro Cintra · Enzo Sampaio
-
-**Professor:** Fernando Gil
-
-15/10/2026
+**Professor:** [Nome do professor]
 
 ---
 
@@ -74,8 +67,6 @@ O fluxo inicial definiu como o sistema selecionaria o próximo livro.
 
 **Exceção:** se não houver livros inéditos, permitir uma releitura.
 
-![Fluxograma inicial do algoritmo](./img/Plan2.png)
-
 ---
 
 ## Planejamento da interface
@@ -87,6 +78,8 @@ Os primeiros esboços definiram as principais telas e funcionalidades.
 - Criação e entrada em clubes.
 - Página do clube e acompanhamento do ciclo atual.
 - Área exclusiva do Host para realizar o sorteio.
+
+---
 
 ![Esboço inicial das telas](./img/Plan3.png)
 
@@ -131,6 +124,8 @@ O SQLite organiza os dados em tabelas relacionadas por chaves estrangeiras.
 - **Leituras:** ciclos, progresso e histórico pessoal.
 
 A modelagem preserva o histórico dos clubes e permite acompanhar cada integrante.
+
+---
 
 ![Diagrama entidade-relacionamento do BookClub](./img/Banco.png)
 
