@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ..db import get_db
 from ..deps import current_user
 from ..schemas import ExternalBookImportInput
+from ..services.book_import import persist_open_library_book
 from ..services.open_library import search_open_library
 
 
@@ -23,6 +24,7 @@ def list_themes(conn: sqlite3.Connection = Depends(get_db)) -> list[dict]:
 def search_external_books(
     q: str = Query(min_length=2, max_length=120),
     limit: int = Query(default=18, ge=1, le=24),
+    _user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict]:
     try:
@@ -34,14 +36,22 @@ def search_external_books(
         local = conn.execute(
             """
             SELECT id FROM books
-            WHERE (external_source='openlibrary' AND external_id=?)
-               OR (? IS NOT NULL AND isbn=?)
+            WHERE COALESCE(external_source, '') <> 'seed'
+              AND ((external_source='openlibrary' AND external_id=?)
+               OR (? IS NOT NULL AND isbn=?))
             LIMIT 1
             """,
             (book["external_id"], book["isbn"], book["isbn"]),
         ).fetchone()
         book["already_imported"] = bool(local)
         book["local_book_id"] = local["id"] if local else None
+        book["already_read"] = bool(
+            local
+            and conn.execute(
+                "SELECT 1 FROM user_read_books WHERE user_id=? AND book_id=?",
+                (_user["id"], local["id"]),
+            ).fetchone()
+        )
     return books
 
 
@@ -51,60 +61,8 @@ def import_external_book(
     _user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
-    existing = conn.execute(
-        """
-        SELECT id FROM books
-        WHERE (external_source='openlibrary' AND external_id=?)
-           OR (? IS NOT NULL AND isbn=?)
-        LIMIT 1
-        """,
-        (payload.external_id, payload.isbn, payload.isbn),
-    ).fetchone()
-    if existing:
-        book_id = existing["id"]
-        created = False
-    else:
-        cur = conn.execute(
-            """
-            INSERT INTO books(title, author, page_count, isbn, cover_url, external_source, external_id)
-            VALUES (?, ?, ?, ?, ?, 'openlibrary', ?)
-            """,
-            (
-                payload.title.strip(),
-                payload.author.strip(),
-                payload.page_count,
-                payload.isbn.strip() if payload.isbn else None,
-                payload.cover_url,
-                payload.external_id.strip(),
-            ),
-        )
-        book_id = cur.lastrowid
-        created = True
-
-        valid_themes = {
-            row["name"]: row["id"]
-            for row in conn.execute("SELECT id, name FROM themes").fetchall()
-        }
-        theme_ids = [valid_themes[name] for name in payload.theme_names if name in valid_themes]
-        conn.executemany(
-            "INSERT OR IGNORE INTO book_themes(book_id, theme_id) VALUES (?, ?)",
-            [(book_id, theme_id) for theme_id in theme_ids],
-        )
-        conn.commit()
-
-    row = conn.execute(
-        """
-        SELECT b.*, GROUP_CONCAT(DISTINCT t.name) AS themes
-        FROM books b
-        LEFT JOIN book_themes bt ON bt.book_id=b.id
-        LEFT JOIN themes t ON t.id=bt.theme_id
-        WHERE b.id=?
-        GROUP BY b.id
-        """,
-        (book_id,),
-    ).fetchone()
-    result = dict(row)
-    result["themes"] = result["themes"].split(",") if result["themes"] else []
+    result, created = persist_open_library_book(conn, payload.model_dump())
+    conn.commit()
     result["created"] = created
     return result
 
@@ -116,7 +74,7 @@ def list_books(
     limit: int = Query(default=80, ge=1, le=200),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict]:
-    clauses: list[str] = []
+    clauses: list[str] = ["COALESCE(b.external_source, '') <> 'seed'"]
     args: list[object] = []
     if search.strip():
         clauses.append("(LOWER(b.title) LIKE ? OR LOWER(b.author) LIKE ?)")

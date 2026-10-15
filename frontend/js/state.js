@@ -7,6 +7,7 @@ export const state = {
   groups: [],
   readBooks: [],
   currentGroup: null,
+  groupTab: "overview",
   selectionPreview: null,
   drawnBook: null,
   drawnBookIds: new Set(),
@@ -21,6 +22,7 @@ export function resetPrivateState() {
   state.externalQuery = "";
   state.readBooks = [];
   state.currentGroup = null;
+  state.groupTab = "overview";
   state.selectionPreview = null;
   state.drawnBook = null;
   state.drawnBookIds.clear();

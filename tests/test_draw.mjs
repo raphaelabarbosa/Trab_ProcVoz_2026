@@ -38,17 +38,63 @@ test("a suggestion shows reroll and confirmation without becoming the current cy
   assert.doesNotMatch(html, /Recalcular prévia|Ver prévia do cálculo/);
 });
 
-test("next draw is available only when the current reading is finished by everyone", () => {
-  const cycle = { book: { title: "Livro", author: "Autora", page_count: 100 }, progress: [], all_finished: false };
+test("host can close an unfinished reading and then start the next draw", () => {
+  const cycle = { id: 8, book: { title: "Livro", author: "Autora", page_count: 100 }, progress: [], all_finished: false, is_closed: false };
   const group = { name: "Clube", my_role: "host", members: [], history: [], current_cycle: cycle };
   const render = () => groupView({ group, user: { id: 1 }, preview: null });
   assert.doesNotMatch(render(), /data-action="select-cycle"/);
+  assert.match(render(), /data-action="close-cycle"/);
+  cycle.is_closed = true;
+  assert.match(render(), /data-action="select-cycle"/);
+  assert.doesNotMatch(render(), /data-action="close-cycle"/);
+  cycle.is_closed = false;
   cycle.all_finished = true;
   assert.match(render(), /Todos terminaram!/);
   assert.match(render(), /data-action="select-cycle"/);
   assert.doesNotMatch(render(), /data-action="preview-selection"/);
   group.my_role = "member";
   assert.doesNotMatch(render(), /data-action="select-cycle"/);
+});
+
+test("ranking tab shows pages, percentage and completion highlight for all members", () => {
+  const cycle = {
+    book: { title: "Livro", author: "Autora", page_count: 100 },
+    progress: [
+      { user_id: 1, name: "Pedro", current_page: 80, percentage: 80, updated_at: "2026-10-14 10:00:02" },
+      { user_id: 2, name: "Ana", current_page: 100, percentage: 100, updated_at: "2026-10-14 10:00:01" },
+    ],
+    all_finished: false,
+  };
+  const group = { name: "Clube", my_role: "member", members: [], history: [], current_cycle: cycle };
+  const html = groupView({ group, user: { id: 1 }, activeTab: "ranking" });
+  assert.match(html, /Ranking de progresso/);
+  assert.match(html, /100 de 100 páginas/);
+  assert.match(html, /✓ Concluído/);
+  assert.ok(html.indexOf("Ana") < html.indexOf("Pedro"));
+  assert.match(html, /data-group-tab="overview"/);
+  assert.match(html, /data-group-tab="ranking"/);
+});
+
+test("history displays full start date in day month year format", () => {
+  const group = {
+    name: "Clube", my_role: "member", members: [], current_cycle: null,
+    history: [{ cycle_key: "2026-10", created_at: "2026-10-14 12:34:56", book: { title: "Livro", author: "Autora", page_count: 100 } }],
+  };
+  const html = groupView({ group, user: { id: 1 } });
+  assert.match(html, /Início:<\/strong> 14\/10\/2026/);
+  assert.doesNotMatch(html, /2026-10/);
+});
+
+test("completed reading does not leave a persistent history notice in the club card", () => {
+  const group = {
+    name: "Clube", my_role: "member", members: [], history: [],
+    current_cycle: {
+      book: { title: "Livro", author: "Autora", page_count: 100 },
+      progress: [{ user_id: 1, name: "Ana", current_page: 100, percentage: 100 }],
+    },
+  };
+  const html = groupView({ group, user: { id: 1 } });
+  assert.doesNotMatch(html, /Este livro foi adicionado ao seu histórico/);
 });
 
 test("administration controls are visible only to the host and cannot target the host", () => {

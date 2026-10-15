@@ -2,7 +2,7 @@ import sqlite3
 import pytest
 from fastapi import HTTPException
 
-from backend.app.routers.groups import group_detail, select_cycle, selection_preview, update_progress
+from backend.app.routers.groups import close_cycle, group_detail, select_cycle, selection_preview, update_progress
 from backend.app.schemas import CycleSelectInput, ProgressInput
 from backend.app.services.selection import preview_selection
 from tests.test_selection import add_book, db, prepare_group
@@ -83,6 +83,79 @@ def test_next_reading_is_blocked_until_every_member_finishes(reading):
             operation()
         assert exc.value.status_code == 409
     assert conn.execute("SELECT COUNT(*) FROM reading_cycles").fetchone()[0] == 1
+
+
+def test_host_can_close_unfinished_reading_and_start_next_without_marking_members_as_read(reading):
+    conn, group_id, host, member_id, _ = reading
+    current = group_detail(group_id, user=host, conn=conn)["current_cycle"]
+    update_progress(group_id, ProgressInput(current_page=37), user=host, conn=conn)
+    member = conn.execute("SELECT * FROM users WHERE id=?", (member_id,)).fetchone()
+    update_progress(group_id, ProgressInput(current_page=18), user=member, conn=conn)
+
+    closed = close_cycle(group_id, current["id"], user=host, conn=conn)
+    assert closed["is_closed"] is True
+    assert closed["closed_at"]
+    assert closed["can_start_next"] is True
+    assert [item["current_page"] for item in closed["progress"]] == [37, 18]
+    assert conn.execute("SELECT COUNT(*) FROM user_read_books").fetchone()[0] == 0
+
+    preview = selection_preview(group_id, user=host, conn=conn)
+    next_book = next(book for book in preview["candidates"] if book["title"] == "Próxima leitura")
+    following = select_cycle(
+        group_id,
+        CycleSelectInput(book_id=next_book["id"], expected_cycle_id=closed["id"]),
+        user=host,
+        conn=conn,
+    )
+    assert following["id"] != closed["id"]
+    assert all(item["current_page"] == 0 for item in following["progress"])
+
+
+def test_member_cannot_close_reading_and_closed_cycle_rejects_more_progress(reading):
+    conn, group_id, host, member_id, _ = reading
+    cycle_id = group_detail(group_id, user=host, conn=conn)["current_cycle"]["id"]
+    member = conn.execute("SELECT * FROM users WHERE id=?", (member_id,)).fetchone()
+    with pytest.raises(HTTPException) as exc:
+        close_cycle(group_id, cycle_id, user=member, conn=conn)
+    assert exc.value.status_code == 403
+
+    close_cycle(group_id, cycle_id, user=host, conn=conn)
+    with pytest.raises(HTTPException) as exc:
+        update_progress(group_id, ProgressInput(current_page=10, cycle_id=cycle_id), user=member, conn=conn)
+    assert exc.value.status_code == 409
+
+
+def test_old_cycle_cannot_be_closed_after_a_new_reading_starts(reading):
+    conn, group_id, host, member_id, _ = reading
+    previous = finish_everyone(conn, group_id, host, member_id)
+    following = select_cycle(group_id, CycleSelectInput(expected_cycle_id=previous["id"]), user=host, conn=conn)
+    with pytest.raises(HTTPException) as exc:
+        close_cycle(group_id, previous["id"], user=host, conn=conn)
+    assert exc.value.status_code == 409
+    assert following["is_closed"] is False
+
+
+def test_cycle_payload_has_start_date_and_ranking_uses_page_then_first_reached_time(reading):
+    conn, group_id, host, member_id, _ = reading
+    cycle = group_detail(group_id, user=host, conn=conn)["current_cycle"]
+    assert cycle["created_at"]
+    assert cycle["closed_at"] is None
+    assert cycle["is_closed"] is False
+
+    conn.execute(
+        "UPDATE reading_progress SET current_page=50, updated_at='2026-10-14 10:00:02' WHERE cycle_id=? AND user_id=?",
+        (cycle["id"], host["id"]),
+    )
+    conn.execute(
+        "UPDATE reading_progress SET current_page=50, updated_at='2026-10-14 10:00:01' WHERE cycle_id=? AND user_id=?",
+        (cycle["id"], member_id),
+    )
+    ranked = group_detail(group_id, user=host, conn=conn)["current_cycle"]["progress"]
+    assert [item["user_id"] for item in ranked] == [member_id, host["id"]]
+
+    conn.execute("UPDATE reading_progress SET current_page=60 WHERE cycle_id=? AND user_id=?", (cycle["id"], host["id"]))
+    ranked = group_detail(group_id, user=host, conn=conn)["current_cycle"]["progress"]
+    assert [item["user_id"] for item in ranked] == [host["id"], member_id]
 
 
 def test_next_reading_starts_in_same_month_and_preserves_previous_progress(reading):

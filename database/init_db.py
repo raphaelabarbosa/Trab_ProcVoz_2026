@@ -39,9 +39,6 @@ def seed_demo_data(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR IGNORE INTO user_theme_preferences VALUES (?, ?)", (ana_id, misterio_id))
     conn.execute("INSERT OR IGNORE INTO user_theme_preferences VALUES (?, ?)", (bruno_id, sci_id))
 
-    book_1984 = conn.execute("SELECT id FROM books WHERE external_id='1984'").fetchone()[0]
-    conn.execute("INSERT OR IGNORE INTO user_read_books(user_id, book_id) VALUES (?, ?)", (ana_id, book_1984))
-
     invite = "DEMOCLUBE"
     conn.execute(
         """
@@ -55,6 +52,12 @@ def seed_demo_data(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR IGNORE INTO group_members VALUES (?, ?, 'member', CURRENT_TIMESTAMP)", (group_id, bruno_id))
 
 
+def migrate(conn: sqlite3.Connection) -> None:
+    cycle_columns = {row[1] for row in conn.execute("PRAGMA table_info(reading_cycles)").fetchall()}
+    if cycle_columns and "closed_at" not in cycle_columns:
+        conn.execute("ALTER TABLE reading_cycles ADD COLUMN closed_at TEXT")
+
+
 def initialize(reset: bool = False) -> None:
     if reset and DB_PATH.exists():
         DB_PATH.unlink()
@@ -63,6 +66,7 @@ def initialize(reset: bool = False) -> None:
     try:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
+        migrate(conn)
         conn.executescript((ROOT / "seed.sql").read_text(encoding="utf-8"))
         seed_demo_data(conn)
         conn.commit()

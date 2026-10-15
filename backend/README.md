@@ -13,8 +13,9 @@ backend/app/
 ├─ deps.py           dependências de autenticação
 ├─ schemas.py        contratos de entrada
 ├─ routers/          endpoints por domínio
-└─ services/         regras de negócio, incluindo seleção de livro
+└─ services/         regras de negócio e integrações externas
 ```
 
-Com o servidor ativo, a documentação automática da API fica em `http://127.0.0.1:8000/docs`.
+As integrações externas ficam isoladas em `services/`: `open_library.py` cuida da busca/importação do catálogo e `skoob.py` consulta a estante `Lidos` do Skoob usando o token da sessão do próprio usuário. O token é usado somente durante a requisição e não é persistido no banco.
 
+Com o servidor ativo, a documentação automática da API fica em `http://127.0.0.1:8000/docs`.

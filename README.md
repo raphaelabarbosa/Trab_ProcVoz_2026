@@ -41,8 +41,7 @@ Trab_ProcVoz_2026/
 ├─ backend/        API e regras de negócio
 ├─ database/       SQLite, esquema e seed
 ├─ tests/          testes automatizados
-├─ docs/           relatório e material acadêmico
-├─ Plan/           diagramas e planejamento funcional
+├─ docs/           relatório, auditoria e planejamento
 ├─ run_local.ps1   inicialização local
 └─ ROADMAP.md      evolução geral do projeto
 ```

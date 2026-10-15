@@ -2,6 +2,7 @@ from pathlib import Path
 import sqlite3
 
 import pytest
+import httpx
 from fastapi import HTTPException
 
 from backend.app.routers.groups import select_cycle
@@ -10,6 +11,11 @@ from backend.app.services.selection import preview_selection
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def no_remote_catalog(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("backend.app.services.selection.search_open_library", lambda *_args, **_kwargs: [])
 
 
 def db() -> sqlite3.Connection:
@@ -114,4 +120,51 @@ def test_host_cannot_manually_select_book_removed_by_history():
 
     assert exc.value.status_code == 422
     assert "não está entre as opções elegíveis" in exc.value.detail
+
+
+def test_discovers_and_persists_open_library_books_for_the_active_theme(monkeypatch: pytest.MonkeyPatch):
+    conn = db()
+    group_id, _, _ = prepare_group(conn)
+    discovered = {
+        "external_id": "OL123W",
+        "title": "Fantasia descoberta",
+        "author": "Autora",
+        "page_count": 321,
+        "isbn": "9780000000001",
+        "cover_url": None,
+        "theme_names": [],
+    }
+    monkeypatch.setattr(
+        "backend.app.services.selection.search_open_library",
+        lambda *_args, **_kwargs: [discovered],
+    )
+
+    preview = preview_selection(conn, group_id)
+
+    persisted = conn.execute("SELECT * FROM books WHERE external_id='OL123W'").fetchone()
+    assert persisted["external_source"] == "openlibrary"
+    assert preview.eligible_total == 1
+    assert preview.candidates[0]["title"] == "Fantasia descoberta"
+    assert conn.execute(
+        """
+        SELECT 1 FROM book_themes bt JOIN themes t ON t.id=bt.theme_id
+        WHERE bt.book_id=? AND t.name='Fantasia'
+        """,
+        (persisted["id"],),
+    ).fetchone()
+
+
+def test_uses_local_books_when_open_library_is_unavailable(monkeypatch: pytest.MonkeyPatch):
+    conn = db()
+    group_id, _, _ = prepare_group(conn)
+    theme_id = conn.execute("SELECT id FROM themes").fetchone()[0]
+    local_book = add_book(conn, theme_id, "Livro local")
+    monkeypatch.setattr(
+        "backend.app.services.selection.search_open_library",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(httpx.ConnectError("offline")),
+    )
+
+    preview = preview_selection(conn, group_id)
+
+    assert [book["id"] for book in preview.candidates] == [local_book]
 

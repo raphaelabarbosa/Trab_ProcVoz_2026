@@ -10,6 +10,8 @@ Interface web local feita com HTML, CSS e JavaScript em módulos ES. A opção s
 - Página do clube com membros, livro do ciclo e progresso de todos.
 - Área do host para pré-visualizar o cálculo e definir o livro.
 - Perfil com edição das preferências e histórico filtrável por tema.
+- Importação da estante de livros lidos do Skoob diretamente pelo perfil.
+
+A autenticação usa armazenamento de sessão do navegador. Assim, uma nova sessão abre no login; depois de autenticar, recarregar a mesma aba mantém a sessão ativa até ela ser encerrada.
 
 Todos os requests ficam em `js/api.js`; cada tela fica em `js/views/`.
-

@@ -51,7 +51,7 @@ export function dashboardView({ user, groups, books = [], externalBooks = [], ex
 
       <section class="section external-catalog">
         <div class="section-head">
-          <div><div class="eyebrow">Open Library</div><h2>Buscar novos livros</h2><p class="muted small">Pesquise por título, autor ou assunto. Os resultados vêm do catálogo público e podem ser adicionados ao BookClub.</p></div>
+          <div><div class="eyebrow">Open Library</div><h2>Explorar livros</h2><p class="muted small">Pesquise por título, autor ou assunto para consultar livros ou adicioná-los ao seu histórico de lidos.</p></div>
         </div>
         <form class="catalog-search" data-form="external-search">
           <div class="catalog-search-field">
@@ -70,7 +70,7 @@ export function dashboardView({ user, groups, books = [], externalBooks = [], ex
                   <p class="muted small">${escapeHtml(book.author)} • ${book.page_count} páginas${book.first_publish_year ? ` • ${escapeHtml(book.first_publish_year)}` : ""}</p>
                   ${book.theme_names?.length ? `<div class="badges">${book.theme_names.slice(0, 3).map((theme) => `<span class="badge">${escapeHtml(theme)}</span>`).join("")}</div>` : ""}
                   <div class="card-actions">
-                    <button class="btn ${book.already_imported ? "btn-ghost" : "btn-primary"}" data-import-book="${index}" ${book.already_imported ? "disabled" : ""}>${book.already_imported ? "Já cadastrado" : "Adicionar ao catálogo"}</button>
+                    <button class="btn ${book.already_read ? "btn-ghost" : "btn-primary"}" data-import-book="${index}" ${book.already_read ? "disabled" : ""}>${book.already_read ? "Já nos lidos" : "Adicionar aos lidos"}</button>
                     <a class="source-link small" href="${escapeHtml(book.source_url)}" target="_blank" rel="noreferrer">Ver no Open Library ↗</a>
                   </div>
                 </div>
@@ -78,18 +78,7 @@ export function dashboardView({ user, groups, books = [], externalBooks = [], ex
           </div>` : externalQuery ? `<div class="empty">Nenhuma opção encontrada para “${escapeHtml(externalQuery)}”.</div>` : ""}
       </section>
 
-      <section class="section">
-        <div class="section-head"><div><div class="eyebrow">Catálogo</div><h2>Livros cadastrados</h2></div><span class="small muted">${books.length} livro(s)</span></div>
-        ${books.length ? `<div class="book-catalog">${books.map((book) => `
-          <article class="catalog-book card">
-            ${bookCover(book, false, true)}
-            <div class="catalog-book-info">
-              <h3>${escapeHtml(book.title)}</h3>
-              <p class="muted small">${escapeHtml(book.author)} • ${book.page_count} páginas</p>
-              ${book.themes?.length ? `<div class="badges">${book.themes.slice(0, 2).map((theme) => `<span class="badge">${escapeHtml(theme)}</span>`).join("")}</div>` : ""}
-            </div>
-          </article>`).join("")}</div>` : `<div class="empty">Ainda não há livros cadastrados.</div>`}
-      </section>`}
+      `}
 
     <section class="section">
       <div class="section-head"><div><div class="eyebrow">Minha leitura</div><h2>Meus clubes</h2></div></div>
@@ -108,10 +97,10 @@ export function createGroupModal(themes) {
     <form class="form" data-form="create-group">
       <div class="field"><label>Nome do clube</label><input class="input" name="name" required minlength="2" placeholder="Ex.: Leituras de domingo" /></div>
       <div class="field"><label>Descrição</label><textarea class="textarea" name="description" placeholder="Qual é a proposta do grupo?"></textarea></div>
-      <div class="field"><label>Visibilidade</label><select class="select" name="visibility"><option value="public">Público — aparece para todos</option><option value="private">Privado — exige código de convite</option></select></div>
-      <div class="field"><label>Como definir o tema</label><select class="select" name="theme_mode" data-theme-mode><option value="free">Livre — qualquer tema</option><option value="fixed">Fixo — escolhido pelo host</option><option value="rotating_match">Preferências — satisfaz ao menos um membro</option></select></div>
+      <div class="field"><label>Visibilidade</label><select class="select" name="visibility"><option value="public">Público</option><option value="private">Privado</option></select></div>
+      <div class="field"><label>Como definir o tema</label><select class="select" name="theme_mode" data-theme-mode><option value="free">Livre</option><option value="fixed">Fixo</option><option value="rotating_match">Preferências</option></select></div>
       <div class="field" data-fixed-theme hidden><label>Tema fixo</label><select class="select" name="fixed_theme_id"><option value="">Selecione…</option>${themes.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join("")}</select></div>
-      <div class="notice">No modo “Preferências”, o sistema escolhe um tema presente nas preferências de pelo menos um membro e favorece temas ainda não usados recentemente.</div>
+      <div class="notice" data-preferences-notice hidden>No modo “Preferências”, o sistema escolhe um tema presente nas preferências de pelo menos um membro e favorece temas ainda não usados recentemente.</div>
       <button class="btn btn-primary" type="submit">Criar clube</button>
     </form>`;
 }
@@ -120,7 +109,7 @@ export function joinCodeModal() {
   return `
     <div class="modal-head"><div><div class="eyebrow">Clube privado</div><h2>Entrar com código</h2></div><button class="icon-button" data-action="close-modal">×</button></div>
     <form class="form" data-form="join-code">
-      <div class="field"><label>Código de convite</label><input class="input" name="invite_code" required autocomplete="off" placeholder="Ex.: A1B2C3D4" /></div>
+      <div class="field"><label>Código de convite</label><input class="input" name="invite_code" required maxlength="64" autocomplete="off" placeholder="Cole o código enviado pelo host" /></div>
       <p class="muted small">Peça o código ao host do clube. Depois de entrar, o grupo passa a aparecer na sua lista.</p>
       <button class="btn btn-primary" type="submit">Entrar no clube</button>
     </form>`;

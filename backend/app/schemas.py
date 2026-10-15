@@ -14,13 +14,17 @@ class RegisterInput(BaseModel):
 
 
 class LoginInput(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=5, max_length=160)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class ProfileUpdateInput(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     theme_ids: list[int] = Field(default_factory=list)
+
+
+class SkoobImportInput(BaseModel):
+    token: str = Field(min_length=20, max_length=2000)
 
 
 class GroupCreateInput(BaseModel):
@@ -32,7 +36,7 @@ class GroupCreateInput(BaseModel):
 
 
 class GroupJoinInput(BaseModel):
-    invite_code: str | None = None
+    invite_code: str | None = Field(default=None, max_length=64)
 
 
 class CycleSelectInput(BaseModel):

@@ -20,8 +20,8 @@ export function authView({ mode, themes, books }) {
           <p class="muted">${register ? "Preferências e histórico são opcionais e podem ser alterados depois." : "Use sua conta para continuar acompanhando os clubes."}</p>
           <form class="form" data-form="auth">
             ${register ? `<div class="field"><label>Nome</label><input class="input" name="name" required minlength="2" placeholder="Seu nome" /></div>` : ""}
-            <div class="field"><label>E-mail</label><input class="input" name="email" type="email" required placeholder="voce@email.com" value="${register ? "" : "ana@example.com"}" /></div>
-            <div class="field"><label>Senha</label><input class="input" name="password" type="password" required minlength="8" placeholder="Mínimo de 8 caracteres" value="${register ? "" : "demo1234"}" /></div>
+            <div class="field"><label>E-mail</label><input class="input" name="email" type="email" required placeholder="voce@email.com" /></div>
+            <div class="field"><label>Senha</label><input class="input" name="password" type="password" required minlength="8" placeholder="Mínimo de 8 caracteres" /></div>
             ${register ? `
               <div class="field">
                 <label>Temas que você gosta <span class="muted">(opcional)</span></label>

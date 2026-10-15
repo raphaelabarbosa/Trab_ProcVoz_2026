@@ -32,6 +32,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { min-height: 100%; background: var(--paper); }
 body {
   margin: 0;
@@ -445,6 +446,19 @@ p { line-height: 1.65; }
 .progress-row { display: grid; grid-template-columns: 150px 1fr 58px; gap: 12px; align-items: center; margin: 14px 0; }
 .progress-track { height: 9px; border-radius: 99px; overflow: hidden; background: #ededed; }
 .progress-fill { height: 100%; border-radius: inherit; background: var(--brand); }
+.club-tabs { display: flex; gap: 8px; margin: -10px 0 28px; border-bottom: 1px solid var(--border); }
+.club-tab { border: 0; background: transparent; color: var(--muted); padding: 12px 16px; font: inherit; font-weight: 800; cursor: pointer; border-bottom: 3px solid transparent; }
+.club-tab:hover { color: var(--ink); }
+.club-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+.ranking-list { display: grid; gap: 10px; margin-top: 18px; }
+.ranking-row { display: grid; grid-template-columns: 42px 1fr; gap: 14px; align-items: center; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.ranking-position { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--light); font-weight: 900; }
+.ranking-main { min-width: 0; }
+.ranking-head, .ranking-progress { display: flex; align-items: center; gap: 12px; }
+.ranking-head { justify-content: space-between; margin-bottom: 8px; }
+.ranking-progress .progress-track { flex: 1; }
+.ranking-progress > strong { min-width: 50px; text-align: right; }
+.ranking-complete { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: #edf7ef; color: #356844; font-size: 11px; font-weight: 900; white-space: nowrap; }
 .split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(290px, .55fr); gap: 24px; align-items: start; }
 .split > aside.card { position: sticky; top: 112px; }
 .member-list { display: grid; gap: 3px; }
@@ -479,6 +493,8 @@ p { line-height: 1.65; }
 .empty h3 { color: var(--ink); }
 .notice { padding: 14px 16px; border-radius: 9px; background: var(--accent-soft); color: #843f4a; font-size: 13px; line-height: 1.55; }
 .success-notice { background: #edf7ef; color: #356844; }
+.notice + .notice { margin-top: 12px; }
+.selection-card > .notice { margin-top: 18px; margin-bottom: 18px; }
 .toolbar { display: flex; gap: 11px; flex-wrap: wrap; align-items: center; }
 .toolbar .input, .toolbar .select { width: auto; min-width: 190px; }
 .toast-root { position: fixed; right: 22px; bottom: 22px; z-index: 100; display: grid; gap: 9px; }

@@ -1,5 +1,11 @@
 import { bookCover, escapeHtml, initials, themeModeLabel } from "../ui.js";
 
+function formatDate(value) {
+  if (!value) return "";
+  const [year, month, day] = String(value).slice(0, 10).split("-");
+  return year && month && day ? `${day}/${month}/${year}` : "";
+}
+
 function progressList(cycle) {
   return cycle.progress.map((item) => `
     <div class="progress-row">
@@ -18,7 +24,7 @@ function currentBook(group, userId) {
       <div class="book-card">
         ${bookCover(cycle.book)}
         <div>
-          <div class="badges"><span class="badge">${escapeHtml(cycle.cycle_key)}</span>${cycle.theme ? `<span class="badge accent">${escapeHtml(cycle.theme.name)}</span>` : ""}${cycle.reread_required ? `<span class="badge accent">Releitura</span>` : ""}</div>
+          <div class="badges">${cycle.theme ? `<span class="badge accent">${escapeHtml(cycle.theme.name)}</span>` : ""}${cycle.reread_required ? `<span class="badge accent">Releitura</span>` : ""}</div>
           <h2>${escapeHtml(cycle.book.title)}</h2>
           <p class="muted">${escapeHtml(cycle.book.author)} • ${cycle.book.page_count} páginas</p>
           <p class="small muted">${escapeHtml(cycle.selection_reason)}</p>
@@ -28,39 +34,40 @@ function currentBook(group, userId) {
         <h3>Progresso do clube</h3>
         ${progressList(cycle)}
       </div>
-      <form class="toolbar" data-form="progress">
+      ${cycle.is_closed ? `<p class="notice">Leitura encerrada pelo host. O progresso registrado até o encerramento foi preservado.</p>` : `<form class="toolbar" data-form="progress">
         <input class="input" name="current_page" type="number" min="0" max="${cycle.book.page_count}" value="${mine?.current_page ?? 0}" aria-label="Página atual" />
         <span class="small muted">de ${cycle.book.page_count} páginas</span>
         <button class="btn btn-secondary" type="submit">Atualizar meu progresso</button>
-      </form>
-      ${mine?.current_page === cycle.book.page_count ? `<p class="notice success-notice">Leitura concluída! Este livro foi adicionado ao seu histórico.</p>` : ""}
+      </form>`}
     </div>`;
 }
 
 function selectionArea(group, preview, drawnBook) {
   if (group.my_role !== "host") return "";
-  if (group.current_cycle && !group.current_cycle.all_finished) {
+  if (group.current_cycle && !group.current_cycle.all_finished && !group.current_cycle.is_closed) {
     return `
-      <section class="card">
+      <section class="card selection-card">
         <div class="eyebrow">Ferramenta do host</div>
         <h3>Livro deste ciclo definido</h3>
-        <p class="muted small">Assim que todos os membros terminarem este livro, você poderá sortear a próxima leitura, mesmo antes de virar o mês.</p>
+        <p class="muted small">Você pode aguardar todos terminarem ou encerrar esta leitura agora. O progresso já registrado será preservado e quem ainda não concluiu não terá o livro marcado como lido.</p>
+        <div class="card-actions"><button class="btn btn-danger" data-action="close-cycle">Encerrar leitura</button></div>
       </section>`;
   }
   return `
-    <section class="card">
+    <section class="card selection-card">
       <div class="eyebrow">Ferramenta do host</div>
       <h3>Definir próximo livro</h3>
       ${group.current_cycle?.all_finished ? `<p class="notice success-notice">Todos terminaram! O clube já pode começar uma nova leitura.</p>` : ""}
+      ${group.current_cycle?.is_closed && !group.current_cycle?.all_finished ? `<p class="notice success-notice">A leitura anterior foi encerrada pelo host. O clube já pode escolher o próximo livro.</p>` : ""}
       <p class="muted small">Veja os livros elegíveis e sorteie uma sugestão. Você pode sortear novamente: o livro do mês só será salvo ao confirmar sua escolha.</p>
       ${preview ? `
-        ${preview.no_catalog_books ? `<p class="notice">Não há livros disponíveis para o tema deste clube. Adicione livros ao catálogo e tente sortear novamente.</p>` : ""}
+        ${preview.no_catalog_books ? `<p class="notice">Não encontramos livros disponíveis para este ciclo.</p>` : ""}
         <div class="notice ${preview.reread_required ? "" : "success-notice"}">
           <strong>${preview.reread_required ? "Releitura necessária" : `${preview.unread_total} livro(s) novo(s) disponível(is)`}</strong><br />
           ${escapeHtml(preview.reason)}
         </div>
         ${preview.theme ? `<p class="small"><strong>Tema deste cálculo:</strong> ${escapeHtml(preview.theme.name)}</p>` : `<p class="small"><strong>Tema deste cálculo:</strong> livre</p>`}
-        <p class="small"><strong>Catálogo elegível:</strong> ${preview.eligible_total} • <strong>Após histórico:</strong> ${preview.unread_total}</p>
+        <p class="small"><strong>Livros elegíveis:</strong> ${preview.eligible_total} • <strong>Após histórico:</strong> ${preview.unread_total}</p>
         ${preview.candidates.length ? `
           <div class="candidate-books">${preview.candidates.slice(0, 5).map((book) => `<div class="candidate-book">${bookCover(book, false, true)}<span>${escapeHtml(book.title)}</span></div>`).join("")}</div>
           <form class="manual-book-form" data-form="manual-cycle">
@@ -89,7 +96,35 @@ function selectionArea(group, preview, drawnBook) {
     </section>`;
 }
 
-export function groupView({ group, user, preview, drawnBook = null }) {
+function rankingView(group) {
+  const cycle = group.current_cycle;
+  if (!cycle) return `<div class="empty"><h3>Ranking ainda indisponível</h3><p>O ranking aparece quando o clube inicia uma leitura.</p></div>`;
+  const ranking = [...cycle.progress].sort((a, b) =>
+    b.current_page - a.current_page ||
+    String(a.updated_at || "").localeCompare(String(b.updated_at || "")) ||
+    a.name.localeCompare(b.name)
+  );
+  return `<section class="card ranking-card">
+    <div class="section-head"><div><div class="eyebrow">Leitura atual</div><h2>Ranking de progresso</h2></div></div>
+    <p class="muted small">Ordenado por páginas lidas. Em caso de empate, aparece primeiro quem chegou àquela quantidade antes.</p>
+    <div class="ranking-list">
+      ${ranking.map((item, index) => {
+        const completed = item.current_page >= cycle.book.page_count;
+        return `<div class="ranking-row">
+          <div class="ranking-position">${index + 1}</div>
+          <div class="ranking-main">
+            <div class="ranking-head"><strong>${escapeHtml(item.name)}</strong>${completed ? `<span class="ranking-complete" title="Leitura concluída">✓ Concluído</span>` : ""}</div>
+            <div class="ranking-progress"><div class="progress-track"><div class="progress-fill" style="width:${item.percentage}%"></div></div><strong>${item.percentage}%</strong></div>
+            <div class="small muted">${item.current_page} de ${cycle.book.page_count} páginas</div>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>
+  </section>`;
+}
+
+export function groupView({ group, user, preview, drawnBook = null, activeTab = "overview" }) {
+  const overview = activeTab !== "ranking";
   return `
     <div class="topbar">
       <div>
@@ -101,17 +136,22 @@ export function groupView({ group, user, preview, drawnBook = null }) {
       ${group.invite_code ? `<div class="card"><span class="small muted">Código de convite</span><br /><strong>${escapeHtml(group.invite_code)}</strong></div>` : ""}
     </div>
 
+    <div class="club-tabs" role="tablist" aria-label="Áreas do clube">
+      <button class="club-tab ${overview ? "active" : ""}" type="button" data-group-tab="overview" role="tab" aria-selected="${overview}">Visão geral</button>
+      <button class="club-tab ${!overview ? "active" : ""}" type="button" data-group-tab="ranking" role="tab" aria-selected="${!overview}">Ranking</button>
+    </div>
+
     <div class="split">
       <div>
-        <section>
+        ${overview ? `<section>
           <div class="section-head"><div><div class="eyebrow">Ciclo atual</div><h2>Livro do mês</h2></div></div>
           ${currentBook(group, user.id)}
         </section>
         <section class="section">${selectionArea(group, preview, drawnBook)}</section>
         <section class="section">
           <div class="section-head"><div><div class="eyebrow">Arquivo do clube</div><h2>Histórico</h2></div></div>
-          ${group.history.length ? `<div class="grid">${group.history.map((cycle) => `<article class="card history-book-card">${bookCover(cycle.book, false, true)}<div><span class="badge">${escapeHtml(cycle.cycle_key)}</span><h3 style="margin-top:12px">${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)} • ${cycle.book.page_count} páginas</p></div></article>`).join("")}</div>` : `<div class="empty">O histórico aparecerá depois do primeiro ciclo.</div>`}
-        </section>
+          ${group.history.length ? `<div class="grid">${group.history.map((cycle) => `<article class="card history-book-card">${bookCover(cycle.book, false, true)}<div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)} • ${cycle.book.page_count} páginas</p><p class="small"><strong>Início:</strong> ${escapeHtml(formatDate(cycle.created_at))}</p></div></article>`).join("")}</div>` : `<div class="empty">O histórico aparecerá depois do primeiro ciclo.</div>`}
+        </section>` : rankingView(group)}
       </div>
       <aside class="card">
         <div class="eyebrow">Comunidade</div>

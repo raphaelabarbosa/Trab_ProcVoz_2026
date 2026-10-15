@@ -50,3 +50,8 @@ def resolve_session(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
     conn.commit()
     return row
 
+
+def revoke_session(conn: sqlite3.Connection, token: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+    conn.commit()
+

@@ -3,7 +3,7 @@
 ## Agora
 
 - SQLite local e esquema relacional normalizado.
-- Seed de temas, livros e contas de demonstração.
+- Seed apenas de temas e contas de demonstração; livros entram pelas integrações do catálogo.
 - Índices para busca por e-mail, associação de temas e membros.
 - Busca sob demanda no Open Library e importação seletiva para o catálogo local.
 - Deduplicação básica por Open Library ID e ISBN.
