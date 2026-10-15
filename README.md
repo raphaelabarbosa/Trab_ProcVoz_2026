@@ -81,9 +81,10 @@ O índice de documentação está em [`docs/README.md`](./docs/README.md). Guias
 ## Testes
 
 ```bash
-pip install -r requirements.txt
-python -m pytest -q
+docker compose --profile test run --rm --build tests   # Python + JavaScript, sem instalar nada no host
 ```
+
+Detalhes e execução local em [`tests/README.md`](./tests/README.md).
 
 ## Funcionalidades do MVP
 

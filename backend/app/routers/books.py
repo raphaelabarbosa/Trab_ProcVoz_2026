@@ -74,7 +74,7 @@ def list_books(
     limit: int = Query(default=80, ge=1, le=200),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict]:
-    clauses: list[str] = ["COALESCE(b.external_source, '') <> 'seed'"]
+    clauses: list[str] = []
     args: list[object] = []
     if search.strip():
         clauses.append("(LOWER(b.title) LIKE ? OR LOWER(b.author) LIKE ?)")

@@ -1,10 +1,33 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    BOOKCLUB_DB_PATH=/data/library.db
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
+
+FROM base AS test
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend ./backend
+COPY database ./database
+COPY frontend ./frontend
+COPY tests ./tests
+
+# Banco descartável: o smoke test precisa da conta demo e não toca no banco real.
+ENV BOOKCLUB_DB_PATH=/tmp/test-library.db \
+    BOOKCLUB_SEED_DEMO=1
+
+CMD ["sh", "-c", "python -m pytest -q && node --test tests/test_draw.mjs"]
+
+FROM base AS app
+
+ENV BOOKCLUB_DB_PATH=/data/library.db
 
 RUN pip install --no-cache-dir fastapi==0.116.1 "uvicorn[standard]==0.35.0" "httpx>=0.27,<1.0"
 
