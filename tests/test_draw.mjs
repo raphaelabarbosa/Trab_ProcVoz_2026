@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawBook } from "../frontend/js/draw.js";
+import { authView } from "../frontend/js/views/auth.js";
 import { administrationModal, groupView } from "../frontend/js/views/group.js";
+import { profileView } from "../frontend/js/views/profile.js";
 
 test("draws do not repeat before exhausting candidates, including across rounds", () => {
   const books = [1, 2, 3].map((id) => ({ id }));
@@ -95,6 +97,22 @@ test("completed reading does not leave a persistent history notice in the club c
   };
   const html = groupView({ group, user: { id: 1 } });
   assert.doesNotMatch(html, /Este livro foi adicionado ao seu histórico/);
+});
+
+test("profile owns book exploration and no longer offers the local-catalog selector", () => {
+  const html = profileView({
+    user: { name: "Ana", email: "ana@example.com", themes: [] }, themes: [], readBooks: [],
+    externalBooks: [], externalQuery: "",
+  });
+  assert.match(html, /Explorar livros/);
+  assert.match(html, /data-form="external-search"/);
+  assert.doesNotMatch(html, /Marcar livro como lido|Lista copiada|import-read-list|Skoob|import-skoob/);
+});
+
+test("account registration asks for preferences but not read books", () => {
+  const html = authView({ mode: "register", themes: [{ id: 1, name: "Romance" }] });
+  assert.match(html, /Temas que você gosta/);
+  assert.doesNotMatch(html, /Livros que você já leu|read_book_ids/);
 });
 
 test("administration controls are visible only to the host and cannot target the host", () => {

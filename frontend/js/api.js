@@ -50,10 +50,6 @@ export const endpoints = {
   readBooks: (themeId = "") => api(`/api/users/me/read-books${themeId ? `?theme_id=${themeId}` : ""}`),
   addReadBook: (bookId) => api(`/api/users/me/read-books/${bookId}`, { method: "POST" }),
   removeReadBook: (bookId) => api(`/api/users/me/read-books/${bookId}`, { method: "DELETE" }),
-  importSkoobReadBooks: (token) => api("/api/users/me/read-books/import-skoob", {
-    method: "POST",
-    body: JSON.stringify({ token }),
-  }),
   groups: () => api("/api/groups"),
   createGroup: (payload) => api("/api/groups", { method: "POST", body: JSON.stringify(payload) }),
   joinByCode: (inviteCode) => api("/api/groups/join", { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),

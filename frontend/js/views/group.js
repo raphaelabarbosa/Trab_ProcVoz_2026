@@ -1,4 +1,4 @@
-import { bookCover, escapeHtml, initials, themeModeLabel } from "../ui.js";
+import { bookCover, escapeHtml, initials, themeModeLabel } from "../ui.js?v=20261015.6";
 
 function formatDate(value) {
   if (!value) return "";

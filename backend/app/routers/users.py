@@ -6,11 +6,21 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from ..db import get_db
 from ..deps import current_user
-from ..schemas import ProfileUpdateInput, SkoobImportInput
+from ..schemas import ProfileUpdateInput, SkoobImportInput, SkoobPublicImportInput
+from ..services.book_import import persist_open_library_book
 from ..services.skoob import SkoobAuthError, SkoobUnavailableError, fetch_read_books
+from ..services.skoob_public import SkoobPublicProfileError, fetch_public_read_books
 
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+def _mark_book_read(conn: sqlite3.Connection, user_id: int, book_id: int) -> bool:
+    exists = conn.execute("SELECT 1 FROM user_read_books WHERE user_id=? AND book_id=?", (user_id, book_id)).fetchone()
+    if exists:
+        return False
+    conn.execute("INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, DATE('now'))", (user_id, book_id))
+    return True
 
 
 def _profile(conn: sqlite3.Connection, user: sqlite3.Row) -> dict:
@@ -202,6 +212,32 @@ def import_skoob_read_books(
         "already_read": already_read,
         "skipped": skipped,
     }
+
+
+@router.post("/me/read-books/import-skoob-public")
+def import_skoob_public_read_books(
+    payload: SkoobPublicImportInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    try:
+        imported = fetch_public_read_books(payload.username)
+    except SkoobPublicProfileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SkoobUnavailableError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    marked_read = 0
+    for item in imported:
+        if not item["page_count"]:
+            continue
+        existing, _ = persist_open_library_book(conn, {
+            **item,
+            "external_id": f"skoob-public-{item['external_id']}",
+            "theme_names": [],
+        })
+        marked_read += int(_mark_book_read(conn, user["id"], existing["id"]))
+    conn.commit()
+    return {"found": len(imported), "marked_read": marked_read}
 
 
 @router.delete("/me/read-books/{book_id}", status_code=status.HTTP_204_NO_CONTENT)

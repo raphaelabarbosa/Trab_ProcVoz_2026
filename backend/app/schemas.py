@@ -10,7 +10,6 @@ class RegisterInput(BaseModel):
     email: str = Field(min_length=5, max_length=160)
     password: str = Field(min_length=8, max_length=128)
     theme_ids: list[int] = Field(default_factory=list)
-    read_book_ids: list[int] = Field(default_factory=list)
 
 
 class LoginInput(BaseModel):
@@ -25,6 +24,10 @@ class ProfileUpdateInput(BaseModel):
 
 class SkoobImportInput(BaseModel):
     token: str = Field(min_length=20, max_length=2000)
+
+
+class SkoobPublicImportInput(BaseModel):
+    username: str = Field(min_length=2, max_length=100)
 
 
 class GroupCreateInput(BaseModel):

@@ -1,11 +1,11 @@
-import { endpoints, session } from "./api.js";
-import { resetPrivateState, state } from "./state.js";
-import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js";
-import { drawBook } from "./draw.js";
-import { authView } from "./views/auth.js";
-import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js";
-import { administrationModal, groupView } from "./views/group.js";
-import { profileView } from "./views/profile.js";
+import { endpoints, session } from "./api.js?v=20261015.6";
+import { resetPrivateState, state } from "./state.js?v=20261015.6";
+import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261015.6";
+import { drawBook } from "./draw.js?v=20261015.6";
+import { authView } from "./views/auth.js?v=20261015.6";
+import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261015.6";
+import { administrationModal, groupView } from "./views/group.js?v=20261015.6";
+import { profileView } from "./views/profile.js?v=20261015.6";
 
 
 const app = document.querySelector("#app");
@@ -78,7 +78,7 @@ async function loadPrivateSummary() {
 
 
 function renderAuth() {
-  app.innerHTML = authView({ mode: state.authMode, themes: state.themes, books: state.books });
+  app.innerHTML = authView({ mode: state.authMode, themes: state.themes });
 }
 
 
@@ -89,9 +89,6 @@ function renderDashboard(clubsOnly = false) {
     content: dashboardView({
       user: state.user,
       groups: state.groups,
-      books: state.books,
-      externalBooks: state.externalBooks,
-      externalQuery: state.externalQuery,
       clubsOnly,
     }),
   });
@@ -119,9 +116,9 @@ function renderProfile() {
       user: state.user,
       themes: state.themes,
       readBooks: filtered,
-      allReadBooks: state.readBooks,
-      catalogBooks: state.books,
       filterThemeId: state.profileFilterThemeId,
+      externalBooks: state.externalBooks,
+      externalQuery: state.externalQuery,
     }),
   });
 }
@@ -262,7 +259,8 @@ document.addEventListener("click", async (event) => {
         already_read: true,
         local_book_id: imported.id,
       };
-      renderDashboard(false);
+      if (route().name === "profile") renderProfile();
+      else renderDashboard(false);
       toast("Livro adicionado ao seu histórico de lidos.");
     } catch (error) {
       importBook.disabled = false;
@@ -439,7 +437,6 @@ document.addEventListener("submit", async (event) => {
               ...payload,
               name: data.get("name"),
               theme_ids: data.getAll("theme_ids").map(Number),
-              read_book_ids: data.getAll("read_book_ids").map(Number),
             })
           : await endpoints.login(payload);
         session.token = result.token;
@@ -492,30 +489,6 @@ document.addEventListener("submit", async (event) => {
         toast("Perfil salvo.");
         break;
       }
-      case "add-read-book": {
-        const bookId = Number(data.get("book_id"));
-        await endpoints.addReadBook(bookId);
-        state.readBooks = await endpoints.readBooks();
-        renderProfile();
-        toast("Livro adicionado ao histórico.");
-        break;
-      }
-      case "import-skoob": {
-        const result = await endpoints.importSkoobReadBooks(String(data.get("token") || "").trim());
-        [state.books, state.readBooks] = await Promise.all([
-          endpoints.books({ limit: 200 }),
-          endpoints.readBooks(),
-        ]);
-        renderProfile();
-        const details = [
-          `${result.marked_read} novo(s) no histórico`,
-          `${result.created_books} livro(s) adicionado(s) ao catálogo`,
-        ];
-        if (result.already_read) details.push(`${result.already_read} já existente(s)`);
-        if (result.skipped) details.push(`${result.skipped} ignorado(s) sem número de páginas`);
-        toast(`Skoob: ${details.join(" • ")}.`);
-        break;
-      }
       case "manual-cycle": {
         const bookId = Number(data.get("book_id"));
         await endpoints.selectCycle(state.currentGroup.id, null, bookId, state.currentGroup.current_cycle?.id);
@@ -531,7 +504,8 @@ document.addEventListener("submit", async (event) => {
         const query = String(data.get("q") || "").trim();
         state.externalQuery = query;
         state.externalBooks = await endpoints.searchExternalBooks(query);
-        renderDashboard(false);
+        if (route().name === "profile") renderProfile();
+        else renderDashboard(false);
         if (!state.externalBooks.length) toast("Nenhum livro com páginas válidas foi encontrado.", "error");
         break;
       }

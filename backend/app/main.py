@@ -50,6 +50,8 @@ async def security_headers(request: Request, call_next) -> Response:
         "connect-src 'self'; "
         "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     )
+    if not request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 

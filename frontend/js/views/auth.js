@@ -1,6 +1,6 @@
-import { escapeHtml } from "../ui.js";
+import { escapeHtml } from "../ui.js?v=20261015.6";
 
-export function authView({ mode, themes, books }) {
+export function authView({ mode, themes }) {
   const register = mode === "register";
   return `
     <div class="auth-layout">
@@ -17,7 +17,7 @@ export function authView({ mode, themes, books }) {
         <div class="auth-card">
           <div class="eyebrow">${register ? "Criar conta" : "Bem-vindo de volta"}</div>
           <h2>${register ? "Monte seu perfil de leitura" : "Entre no seu clube"}</h2>
-          <p class="muted">${register ? "Preferências e histórico são opcionais e podem ser alterados depois." : "Use sua conta para continuar acompanhando os clubes."}</p>
+          <p class="muted">${register ? "Escolha seus temas favoritos agora e adicione livros lidos depois, no seu perfil." : "Use sua conta para continuar acompanhando os clubes."}</p>
           <form class="form" data-form="auth">
             ${register ? `<div class="field"><label>Nome</label><input class="input" name="name" required minlength="2" placeholder="Seu nome" /></div>` : ""}
             <div class="field"><label>E-mail</label><input class="input" name="email" type="email" required placeholder="voce@email.com" /></div>
@@ -28,13 +28,6 @@ export function authView({ mode, themes, books }) {
                 <div class="check-grid">
                   ${themes.map((theme) => `<label class="check-chip"><input type="checkbox" name="theme_ids" value="${theme.id}" /><span>${escapeHtml(theme.name)}</span></label>`).join("")}
                 </div>
-              </div>
-              <div class="field">
-                <label>Livros que você já leu <span class="muted">(opcional)</span></label>
-                <select class="select" name="read_book_ids" multiple size="6">
-                  ${books.map((book) => `<option value="${book.id}">${escapeHtml(book.title)} — ${escapeHtml(book.author)}</option>`).join("")}
-                </select>
-                <span class="small muted">Segure Ctrl para selecionar vários livros.</span>
               </div>` : ""}
             <button class="btn btn-primary" type="submit">${register ? "Criar minha conta" : "Entrar"}</button>
           </form>

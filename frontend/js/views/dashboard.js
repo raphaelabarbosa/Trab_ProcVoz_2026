@@ -1,4 +1,4 @@
-import { bookCover, escapeHtml, themeModeLabel } from "../ui.js";
+import { escapeHtml, themeModeLabel } from "../ui.js?v=20261015.6";
 
 function groupCard(group) {
   const mine = Boolean(group.my_role);
@@ -19,7 +19,7 @@ function groupCard(group) {
     </article>`;
 }
 
-export function dashboardView({ user, groups, books = [], externalBooks = [], externalQuery = "", clubsOnly = false }) {
+export function dashboardView({ user, groups, clubsOnly = false }) {
   const mine = groups.filter((group) => group.my_role);
   const discover = groups.filter((group) => !group.my_role);
   return `
@@ -48,36 +48,6 @@ export function dashboardView({ user, groups, books = [], externalBooks = [], ex
         </div>
         <div class="hero-art" aria-hidden="true"><div class="book-stack"><span></span><span></span><span></span></div></div>
       </section>
-
-      <section class="section external-catalog">
-        <div class="section-head">
-          <div><div class="eyebrow">Open Library</div><h2>Explorar livros</h2><p class="muted small">Pesquise por título, autor ou assunto para consultar livros ou adicioná-los ao seu histórico de lidos.</p></div>
-        </div>
-        <form class="catalog-search" data-form="external-search">
-          <div class="catalog-search-field">
-            <input class="input" name="q" minlength="2" maxlength="120" required autocomplete="off" value="${escapeHtml(externalQuery)}" placeholder="Ex.: Machado de Assis, Tolkien, ficção científica…" data-external-search-input aria-autocomplete="list" aria-expanded="false" aria-controls="book-autocomplete" />
-            <div class="book-autocomplete" id="book-autocomplete" data-book-autocomplete role="listbox" hidden></div>
-          </div>
-          <button class="btn btn-secondary" type="submit">Buscar no Open Library</button>
-        </form>
-        ${externalBooks.length ? `
-          <div class="external-results">
-            ${externalBooks.map((book, index) => `
-              <article class="catalog-book card external-book">
-                ${bookCover(book, false, true)}
-                <div class="catalog-book-info">
-                  <h3>${escapeHtml(book.title)}</h3>
-                  <p class="muted small">${escapeHtml(book.author)} • ${book.page_count} páginas${book.first_publish_year ? ` • ${escapeHtml(book.first_publish_year)}` : ""}</p>
-                  ${book.theme_names?.length ? `<div class="badges">${book.theme_names.slice(0, 3).map((theme) => `<span class="badge">${escapeHtml(theme)}</span>`).join("")}</div>` : ""}
-                  <div class="card-actions">
-                    <button class="btn ${book.already_read ? "btn-ghost" : "btn-primary"}" data-import-book="${index}" ${book.already_read ? "disabled" : ""}>${book.already_read ? "Já nos lidos" : "Adicionar aos lidos"}</button>
-                    <a class="source-link small" href="${escapeHtml(book.source_url)}" target="_blank" rel="noreferrer">Ver no Open Library ↗</a>
-                  </div>
-                </div>
-              </article>`).join("")}
-          </div>` : externalQuery ? `<div class="empty">Nenhuma opção encontrada para “${escapeHtml(externalQuery)}”.</div>` : ""}
-      </section>
-
       `}
 
     <section class="section">

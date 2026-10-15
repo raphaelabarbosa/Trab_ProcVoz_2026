@@ -105,11 +105,24 @@ if (-not (Test-Path ".\database\library.db")) {
 
 $listener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($listener) {
-    Write-Host ""
-    Write-Host "BookClub ja esta rodando em http://127.0.0.1:8000"
-    Write-Host "Nao e necessario iniciar outro servidor."
-    Write-Host ""
-    exit 0
+    $listenerProcess = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+    $serverProcess = $listenerProcess
+    while ($serverProcess -and $serverProcess.ParentProcessId) {
+        $parentProcess = Get-CimInstance Win32_Process -Filter "ProcessId=$($serverProcess.ParentProcessId)" -ErrorAction SilentlyContinue
+        if (-not $parentProcess -or $parentProcess.CommandLine -notmatch "uvicorn.*backend\.app\.main:app") {
+            break
+        }
+        $serverProcess = $parentProcess
+    }
+
+    if ($serverProcess -and $serverProcess.CommandLine -match "uvicorn.*backend\.app\.main:app") {
+        Write-Host "Reiniciando a instancia anterior do BookClub..."
+        & taskkill /PID $serverProcess.ProcessId /T /F *> $null
+        Start-Sleep -Milliseconds 500
+    }
+    else {
+        throw "A porta 8000 esta sendo usada por outro programa (PID $($listener.OwningProcess)). Feche esse programa ou escolha outra porta antes de iniciar o BookClub."
+    }
 }
 
 Write-Host ""

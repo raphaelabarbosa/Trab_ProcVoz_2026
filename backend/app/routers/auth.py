@@ -38,14 +38,6 @@ def register(payload: RegisterInput, conn: sqlite3.Connection = Depends(get_db))
             payload.theme_ids,
         ).fetchall()
     } if payload.theme_ids else set()
-    valid_book_ids = {
-        row["id"]
-        for row in conn.execute(
-            f"SELECT id FROM books WHERE id IN ({','.join('?' for _ in payload.read_book_ids)})",
-            payload.read_book_ids,
-        ).fetchall()
-    } if payload.read_book_ids else set()
-
     password_hash, salt = hash_password(payload.password)
     cur = conn.execute(
         "INSERT INTO users(name, email, password_hash, password_salt) VALUES (?, ?, ?, ?)",
@@ -55,10 +47,6 @@ def register(payload: RegisterInput, conn: sqlite3.Connection = Depends(get_db))
     conn.executemany(
         "INSERT OR IGNORE INTO user_theme_preferences(user_id, theme_id) VALUES (?, ?)",
         [(user_id, theme_id) for theme_id in valid_theme_ids],
-    )
-    conn.executemany(
-        "INSERT OR IGNORE INTO user_read_books(user_id, book_id) VALUES (?, ?)",
-        [(user_id, book_id) for book_id in valid_book_ids],
     )
     conn.commit()
     user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
