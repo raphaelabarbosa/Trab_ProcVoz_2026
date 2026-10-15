@@ -45,6 +45,14 @@ docker compose logs tunnel | grep trycloudflare.com   # URL pública
 - O banco fica no volume `bookclub-data` (`/data/library.db`) e a conta demo não é criada (`BOOKCLUB_SEED_DEMO=0`). Evite `docker compose down -v`, que apaga o volume.
 - Quick Tunnels são sem SLA e indicados para demonstração.
 
+### Atualizar o site a partir do GitHub
+
+```bash
+./scripts/deploy.sh
+```
+
+Faz `git pull --ff-only`, roda os testes e reconstrói só o container `app` (o túnel e a URL pública não mudam; o banco é preservado). Se os testes falharem, o site no ar não é alterado. Opções: `--skip-tests`, `--no-pull` (só republica o código local) e `--branch NOME`. Recusa-se a rodar se houver alterações locais não commitadas.
+
 ## Estrutura
 
 ```text
