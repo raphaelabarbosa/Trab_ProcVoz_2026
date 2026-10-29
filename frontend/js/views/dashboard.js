@@ -1,4 +1,4 @@
-import { escapeHtml, themeModeLabel } from "../ui.js?v=20261015.6";
+import { bookCover, escapeHtml, progressBar, themeModeLabel } from "../ui.js?v=20261029.1";
 
 function groupCard(group) {
   const mine = Boolean(group.my_role);
@@ -19,10 +19,24 @@ function groupCard(group) {
     </article>`;
 }
 
-export function dashboardView({ user, groups, clubsOnly = false }) {
+function featuredReading(group, user) {
+  const cycle = group?.current_cycle;
+  if (!cycle) return "";
+  const mine = cycle.progress.find((item) => item.user_id === user.id);
+  const percentage = mine?.percentage || 0;
+  return `<section class="reading-feature page-enter">
+    <div><div class="eyebrow">Continue sua leitura</div><h2>O clube está virando a página.</h2>
+      <p class="muted">Você está lendo com <strong>${escapeHtml(group.name)}</strong>. Registre seu avanço e acompanhe o ritmo da comunidade.</p>
+      <div class="stat-strip"><div class="stat-item"><strong>${percentage}%</strong><span>seu progresso</span></div><div class="stat-item"><strong>${cycle.progress.length}</strong><span>leitores no ciclo</span></div><div class="stat-item"><strong>${cycle.book.page_count}</strong><span>páginas no livro</span></div></div>
+    </div>
+    <div class="reading-actions"><div class="reading-book">${bookCover(cycle.book)}<div><div class="badges">${cycle.theme ? `<span class="badge accent">${escapeHtml(cycle.theme.name)}</span>` : ""}</div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)}</p>${progressBar(percentage, `Seu progresso em ${cycle.book.title}`)}<span class="small muted">${mine?.current_page || 0} de ${cycle.book.page_count} páginas</span></div></div><button class="btn btn-primary" data-open-group="${group.id}">Continuar leitura</button></div>
+  </section>`;
+}
+
+export function dashboardView({ user, groups, featuredGroup = null, readBookCount = 0, clubsOnly = false }) {
   const mine = groups.filter((group) => group.my_role);
   const discover = groups.filter((group) => !group.my_role);
-  return `
+  return `<div class="page-enter">
     <div class="topbar">
       <div>
         <div class="eyebrow">${clubsOnly ? "Seus espaços" : "Olá, " + escapeHtml(user.name.split(" ")[0])}</div>
@@ -49,16 +63,17 @@ export function dashboardView({ user, groups, clubsOnly = false }) {
         <div class="hero-art" aria-hidden="true"><div class="book-stack"><span></span><span></span><span></span></div></div>
       </section>
       `}
+    ${clubsOnly ? "" : featuredReading(featuredGroup, user)}
 
     <section class="section">
-      <div class="section-head"><div><div class="eyebrow">Minha leitura</div><h2>Meus clubes</h2></div></div>
+      <div class="section-head"><div><div class="eyebrow">Minha leitura</div><h2>Meus clubes</h2></div>${clubsOnly ? "" : `<span class="badge">${readBookCount} livro(s) no histórico</span>`}</div>
       ${mine.length ? `<div class="grid">${mine.map(groupCard).join("")}</div>` : `<div class="empty"><h3>Nenhum clube ainda</h3><p>Crie um grupo ou entre em um clube público para começar.</p></div>`}
     </section>
 
     <section class="section">
       <div class="section-head"><div><div class="eyebrow">Descobrir</div><h2>Clubes públicos</h2></div></div>
       ${discover.length ? `<div class="grid">${discover.map(groupCard).join("")}</div>` : `<div class="empty">Você já participa de todos os clubes públicos disponíveis.</div>`}
-    </section>`;
+    </section></div>`;
 }
 
 export function createGroupModal(themes) {

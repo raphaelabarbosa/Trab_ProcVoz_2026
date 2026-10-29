@@ -53,10 +53,16 @@ export function themeModeLabel(mode) {
   return ({ free: "Tema livre", fixed: "Tema fixo", rotating_match: "Preferências do clube" })[mode] || mode;
 }
 
+export function progressBar(percentage, label = "Progresso") {
+  const amount = Math.max(0, Math.min(100, Number(percentage) || 0));
+  return `<div class="progress-track" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${amount}"><div class="progress-fill" style="width:${amount}%"></div></div>`;
+}
+
 export function shell({ user, active = "home", content }) {
   const nav = [
     ["home", "Início", "#/"],
-    ["groups", "Clubes", "#/clubs"],
+    ["groups", "Meus clubes", "#/clubs"],
+    ["explore", "Explorar livros", "#/explore"],
     ["profile", "Meu perfil", "#/profile"],
   ];
   return `
@@ -64,18 +70,19 @@ export function shell({ user, active = "home", content }) {
       <header class="site-header">
         <div class="site-header-inner">
           <a class="brand" href="#/" aria-label="BookClub - início">
-            <span class="brand-text">BookClub<span class="brand-dot">.</span></span>
+            <span class="brand-icon" aria-hidden="true">✦</span><span class="brand-text">bookclub<span class="brand-dot">.</span></span>
           </a>
           <nav class="nav" aria-label="Navegação principal">
-            ${nav.map(([key, label, href]) => `<button class="${active === key ? "active" : ""}" data-nav="${href}">${label}</button>`).join("")}
+            ${nav.map(([key, label, href]) => `<a href="${href}" class="${active === key ? "active" : ""}" ${active === key ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
           </nav>
           <div class="header-actions">
-            <div class="user-mini"><strong>${escapeHtml(user.name)}</strong><span>${escapeHtml(user.email)}</span></div>
+            <div class="user-mini"><strong>${escapeHtml(user.name)}</strong><span>${escapeHtml(user.email)}</span></div><span class="avatar header-avatar" aria-hidden="true">${escapeHtml(initials(user.name))}</span>
             <button class="btn btn-ghost btn-compact" data-action="logout">Sair</button>
           </div>
         </div>
       </header>
-      <main class="main">${content}</main>
+      <main class="main" id="main-content">${content}</main>
+      <footer class="site-footer"><span>bookclub<span class="brand-dot">.</span></span><span>Uma comunidade, infinitas histórias.</span></footer>
     </div>`;
 }
 

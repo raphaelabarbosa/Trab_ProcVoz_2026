@@ -6,6 +6,7 @@
 - Fluxos principais integrados à API FastAPI.
 - Estados vazios, feedback de erro e carregamento básico.
 - Capas e busca externa pelo Open Library, além de importação do histórico do Skoob.
+- Acabamento responsivo de capas, cartões, modais, foco de teclado e interações por toque.
 
 ## Próximas etapas
 

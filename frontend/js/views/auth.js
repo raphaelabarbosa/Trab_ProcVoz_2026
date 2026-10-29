@@ -1,17 +1,18 @@
-import { escapeHtml } from "../ui.js?v=20261015.6";
+import { escapeHtml } from "../ui.js?v=20261029.1";
 
 export function authView({ mode, themes }) {
   const register = mode === "register";
   return `
     <div class="auth-layout">
       <section class="auth-side">
-        <div class="brand"><span class="brand-mark">B</span><span>BookClub</span></div>
+        <div class="brand"><span class="brand-mark">✦</span><span>bookclub.</span></div>
         <div>
-          <div class="eyebrow" style="color:#dcb99f">Leitura em comunidade</div>
-          <h1>O próximo livro fica melhor quando todo mundo participa.</h1>
-          <p>Crie clubes, encontre leituras que ainda são novas para o grupo e acompanhe o ritmo de cada pessoa ao longo do mês.</p>
+          <div class="eyebrow">Um clube para cada história</div>
+          <h1>Boas histórias merecem ser compartilhadas.</h1>
+          <p>Encontre sua próxima leitura, reúna pessoas e acompanhe cada capítulo de uma experiência em conjunto.</p>
         </div>
-        <p class="small">Protótipo local • seleção por histórico + preferências</p>
+        <div class="auth-art" aria-hidden="true"><div class="auth-art-book">I</div><div class="auth-art-book">II</div><div class="auth-art-book">III</div></div>
+        <p class="small">Leia no seu ritmo. Compartilhe a descoberta.</p>
       </section>
       <section class="auth-panel">
         <div class="auth-card">

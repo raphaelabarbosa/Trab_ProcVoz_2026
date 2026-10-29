@@ -1,4 +1,4 @@
-import { bookCover, escapeHtml, initials, themeModeLabel } from "../ui.js?v=20261015.6";
+import { bookCover, escapeHtml, initials, progressBar, themeModeLabel } from "../ui.js?v=20261029.1";
 
 function formatDate(value) {
   if (!value) return "";
@@ -10,7 +10,7 @@ function progressList(cycle) {
   return cycle.progress.map((item) => `
     <div class="progress-row">
       <span>${escapeHtml(item.name)}</span>
-      <div class="progress-track"><div class="progress-fill" style="width:${item.percentage}%"></div></div>
+      ${progressBar(item.percentage, `Progresso de ${item.name}`)}
       <strong>${item.percentage}%</strong>
     </div>`).join("");
 }
@@ -114,7 +114,7 @@ function rankingView(group) {
           <div class="ranking-position">${index + 1}</div>
           <div class="ranking-main">
             <div class="ranking-head"><strong>${escapeHtml(item.name)}</strong>${completed ? `<span class="ranking-complete" title="Leitura concluída">✓ Concluído</span>` : ""}</div>
-            <div class="ranking-progress"><div class="progress-track"><div class="progress-fill" style="width:${item.percentage}%"></div></div><strong>${item.percentage}%</strong></div>
+            <div class="ranking-progress">${progressBar(item.percentage, `Progresso de ${item.name}`)}<strong>${item.percentage}%</strong></div>
             <div class="small muted">${item.current_page} de ${cycle.book.page_count} páginas</div>
           </div>
         </div>`;
@@ -123,46 +123,22 @@ function rankingView(group) {
   </section>`;
 }
 
+function historyView(group) {
+  return `<section class="section"><div class="section-head"><div><div class="eyebrow">Arquivo do clube</div><h2>Histórico de leituras</h2></div></div>${group.history.length ? `<div class="grid">${group.history.map((cycle) => `<article class="card history-book-card">${bookCover(cycle.book, false, true)}<div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)} · ${cycle.book.page_count} páginas</p><p class="small"><strong>Início:</strong> ${escapeHtml(formatDate(cycle.created_at))}${cycle.is_closed ? " · ciclo encerrado" : ""}</p></div></article>`).join("")}</div>` : `<div class="empty">O histórico aparecerá depois do primeiro ciclo.</div>`}</section>`;
+}
+
+function membersView(group, user) {
+  return `<section class="card"><div class="section-head"><div><div class="eyebrow">Comunidade</div><h2>${group.members.length} membro(s)</h2></div></div><div class="member-list">${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}</div></section>`;
+}
+
 export function groupView({ group, user, preview, drawnBook = null, activeTab = "overview" }) {
-  const overview = activeTab !== "ranking";
-  return `
-    <div class="topbar">
-      <div>
-        <button class="link-button" data-nav="#/clubs">← Voltar aos clubes</button>
-        <div class="badges" style="margin-top:14px"><span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span><span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span></div>
-        <h2>${escapeHtml(group.name)}</h2>
-        <p class="muted">${escapeHtml(group.description || "Clube de leitura")}</p>
-      </div>
-      ${group.invite_code ? `<div class="card"><span class="small muted">Código de convite</span><br /><strong>${escapeHtml(group.invite_code)}</strong></div>` : ""}
-    </div>
-
-    <div class="club-tabs" role="tablist" aria-label="Áreas do clube">
-      <button class="club-tab ${overview ? "active" : ""}" type="button" data-group-tab="overview" role="tab" aria-selected="${overview}">Visão geral</button>
-      <button class="club-tab ${!overview ? "active" : ""}" type="button" data-group-tab="ranking" role="tab" aria-selected="${!overview}">Ranking</button>
-    </div>
-
-    <div class="split">
-      <div>
-        ${overview ? `<section>
-          <div class="section-head"><div><div class="eyebrow">Ciclo atual</div><h2>Livro do mês</h2></div></div>
-          ${currentBook(group, user.id)}
-        </section>
-        <section class="section">${selectionArea(group, preview, drawnBook)}</section>
-        <section class="section">
-          <div class="section-head"><div><div class="eyebrow">Arquivo do clube</div><h2>Histórico</h2></div></div>
-          ${group.history.length ? `<div class="grid">${group.history.map((cycle) => `<article class="card history-book-card">${bookCover(cycle.book, false, true)}<div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)} • ${cycle.book.page_count} páginas</p><p class="small"><strong>Início:</strong> ${escapeHtml(formatDate(cycle.created_at))}</p></div></article>`).join("")}</div>` : `<div class="empty">O histórico aparecerá depois do primeiro ciclo.</div>`}
-        </section>` : rankingView(group)}
-      </div>
-      <aside class="card">
-        <div class="eyebrow">Comunidade</div>
-        <h3>${group.members.length} membro(s)</h3>
-        <div class="member-list">
-          ${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}
-        </div>
-        <div class="section small muted">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</div>
-        ${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger" data-action="delete-group">Excluir clube</button></div>` : ""}
-      </aside>
-    </div>`;
+  const tabs = [["overview", "Visão geral"], ["ranking", "Ranking"], ["history", "Histórico"], ["members", "Membros"], ...(group.my_role === "host" ? [["admin", "Organização"]] : [])];
+  const content = activeTab === "ranking" ? rankingView(group)
+    : activeTab === "history" ? historyView(group)
+      : activeTab === "members" ? membersView(group, user)
+        : activeTab === "admin" ? `<div class="section">${selectionArea(group, preview, drawnBook)}<section class="card"><div class="eyebrow">Configuração do clube</div><h3>Organização</h3><p class="muted small">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</p>${group.invite_code ? `<p class="notice"><strong>Código de convite:</strong> ${escapeHtml(group.invite_code)}</p>` : ""}<button class="btn btn-danger" data-action="delete-group">Excluir clube</button></section></div>`
+          : `<section><div class="section-head"><div><div class="eyebrow">Ciclo atual</div><h2>Livro do mês</h2></div></div>${currentBook(group, user.id)}</section>${group.my_role === "host" ? `<section class="section">${selectionArea(group, preview, drawnBook)}</section>` : ""}${historyView(group)}`;
+  return `<div class="page-enter"><section class="group-intro"><button class="link-button" data-nav="#/clubs">← Voltar aos clubes</button><div class="group-meta" style="margin-top:17px"><span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span>${group.theme_mode ? `<span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span>` : ""}</div><h2>${escapeHtml(group.name)}</h2><p class="muted">${escapeHtml(group.description || "Clube de leitura")}</p></section><div class="club-tabs" role="tablist" aria-label="Áreas do clube">${tabs.map(([id, label]) => `<button class="club-tab ${activeTab === id ? "active" : ""}" type="button" data-group-tab="${id}" role="tab" aria-selected="${activeTab === id}">${label}</button>`).join("")}</div><div class="split"><div>${content}</div>${activeTab === "overview" ? `<aside class="card"><div class="eyebrow">Comunidade</div><h3>${group.members.length} membro(s)</h3><div class="member-list">${group.members.slice(0, 5).map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}</div><button class="link-button" data-group-tab="members">Ver todas as pessoas</button>${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger btn-compact" data-action="delete-group">Excluir clube</button></div>` : ""}</aside>` : ""}</div></div>`;
 }
 
 export function administrationModal(group, member = null) {

@@ -1,11 +1,12 @@
-import { endpoints, session } from "./api.js?v=20261015.6";
-import { resetPrivateState, state } from "./state.js?v=20261015.6";
-import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261015.6";
-import { drawBook } from "./draw.js?v=20261015.6";
-import { authView } from "./views/auth.js?v=20261015.6";
-import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261015.6";
-import { administrationModal, groupView } from "./views/group.js?v=20261015.6";
-import { profileView } from "./views/profile.js?v=20261015.6";
+import { endpoints, session } from "./api.js?v=20261029.1";
+import { resetPrivateState, state } from "./state.js?v=20261029.1";
+import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261029.1";
+import { drawBook } from "./draw.js?v=20261029.1";
+import { authView } from "./views/auth.js?v=20261029.1";
+import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261029.1";
+import { administrationModal, groupView } from "./views/group.js?v=20261029.1";
+import { bookDetailModal, exploreView } from "./views/explore.js?v=20261029.1";
+import { profileView } from "./views/profile.js?v=20261029.1";
 
 
 const app = document.querySelector("#app");
@@ -66,6 +67,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [first = "", second = ""] = raw.split("/");
   if (first === "clubs") return { name: "clubs" };
+  if (first === "explore") return { name: "explore" };
   if (first === "profile") return { name: "profile" };
   if (first === "group" && Number(second)) return { name: "group", id: Number(second) };
   return { name: "home" };
@@ -89,7 +91,25 @@ function renderDashboard(clubsOnly = false) {
     content: dashboardView({
       user: state.user,
       groups: state.groups,
+      featuredGroup: state.dashboardFeaturedGroup,
+      readBookCount: state.readBooks.length,
       clubsOnly,
+    }),
+  });
+}
+
+function renderExplore() {
+  app.innerHTML = shell({
+    user: state.user,
+    active: "explore",
+    content: exploreView({
+      books: state.books,
+      themes: state.themes,
+      readBooks: state.readBooks,
+      query: state.catalogQuery,
+      themeId: state.catalogThemeId,
+      externalBooks: state.externalBooks,
+      externalQuery: state.externalQuery,
     }),
   });
 }
@@ -133,6 +153,14 @@ async function renderRoute() {
   const current = route();
   try {
     if (current.name === "home") {
+      app.innerHTML = shell({ user: state.user, active: "home", content: loading() });
+      state.readBooks = await endpoints.readBooks();
+      const mine = state.groups.filter((group) => group.my_role).slice(0, 8);
+      const details = await Promise.allSettled(mine.map((group) => endpoints.group(group.id)));
+      state.dashboardFeaturedGroup = details
+        .filter((result) => result.status === "fulfilled")
+        .map((result) => result.value)
+        .find((group) => group.current_cycle && !group.current_cycle.is_closed) || null;
       renderDashboard(false);
       return;
     }
@@ -144,6 +172,13 @@ async function renderRoute() {
       app.innerHTML = shell({ user: state.user, active: "profile", content: loading() });
       state.readBooks = await endpoints.readBooks();
       renderProfile();
+      return;
+    }
+    if (current.name === "explore") {
+      app.innerHTML = shell({ user: state.user, active: "explore", content: loading() });
+      state.readBooks = await endpoints.readBooks();
+      state.books = await endpoints.books({ search: state.catalogQuery, theme_id: state.catalogThemeId });
+      renderExplore();
       return;
     }
     if (current.name === "group") {
@@ -192,7 +227,7 @@ document.addEventListener("click", async (event) => {
   }
   const groupTab = event.target.closest("[data-group-tab]");
   if (groupTab && state.currentGroup) {
-    state.groupTab = groupTab.dataset.groupTab === "ranking" ? "ranking" : "overview";
+    state.groupTab = groupTab.dataset.groupTab;
     renderGroup();
     return;
   }
@@ -237,9 +272,33 @@ document.addEventListener("click", async (event) => {
     try {
       await endpoints.removeReadBook(Number(removeRead.dataset.removeReadBook));
       state.readBooks = await endpoints.readBooks();
-      renderProfile();
+      route().name === "explore" ? renderExplore() : renderProfile();
       toast("Livro removido do histórico.");
     } catch (error) { toast(error.message, "error"); }
+    return;
+  }
+
+  const bookDetail = event.target.closest("[data-book-detail]");
+  if (bookDetail) {
+    const book = state.books.find((item) => item.id === Number(bookDetail.dataset.bookDetail));
+    if (book) modal(bookDetailModal(book, state.readBooks.some((item) => item.id === book.id)));
+    return;
+  }
+
+  const addRead = event.target.closest("[data-add-read-book]");
+  if (addRead) {
+    const bookId = Number(addRead.dataset.addReadBook);
+    try {
+      addRead.disabled = true;
+      await endpoints.addReadBook(bookId);
+      state.readBooks = await endpoints.readBooks();
+      closeModal();
+      route().name === "explore" ? renderExplore() : renderProfile();
+      toast("Livro adicionado ao seu histórico.");
+    } catch (error) {
+      addRead.disabled = false;
+      toast(error.message, "error");
+    }
     return;
   }
 
@@ -260,6 +319,7 @@ document.addEventListener("click", async (event) => {
         local_book_id: imported.id,
       };
       if (route().name === "profile") renderProfile();
+      else if (route().name === "explore") renderExplore();
       else renderDashboard(false);
       toast("Livro adicionado ao seu histórico de lidos.");
     } catch (error) {
@@ -505,8 +565,16 @@ document.addEventListener("submit", async (event) => {
         state.externalQuery = query;
         state.externalBooks = await endpoints.searchExternalBooks(query);
         if (route().name === "profile") renderProfile();
+        else if (route().name === "explore") renderExplore();
         else renderDashboard(false);
         if (!state.externalBooks.length) toast("Nenhum livro com páginas válidas foi encontrado.", "error");
+        break;
+      }
+      case "catalog-search": {
+        state.catalogQuery = String(data.get("search") || "").trim();
+        state.catalogThemeId = String(data.get("theme_id") || "");
+        state.books = await endpoints.books({ search: state.catalogQuery, theme_id: state.catalogThemeId });
+        renderExplore();
         break;
       }
     }

@@ -1,0 +1,51 @@
+import { bookCover, escapeHtml } from "../ui.js?v=20261015.6";
+
+export function bookDetailModal(book, alreadyRead = false) {
+  return `<div class="catalog-detail">
+    <div class="modal-head"><div><div class="eyebrow">Biblioteca do BookClub</div><h2>Sobre este livro</h2></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar">×</button></div>
+    <div class="book-card">${bookCover(book)}<div>
+      <h3>${escapeHtml(book.title)}</h3>
+      <p class="muted">${escapeHtml(book.author)}${book.page_count ? ` · ${book.page_count} páginas` : ""}</p>
+      <div class="badges">${(book.themes || []).map((theme) => `<span class="badge">${escapeHtml(theme)}</span>`).join("")}</div>
+    </div></div>
+    <p class="muted small">Os livros da biblioteca podem ser escolhidos pelos clubes de acordo com suas regras de seleção.</p>
+    <div class="card-actions"><button class="btn btn-primary" type="button" data-add-read-book="${book.id}" ${alreadyRead ? "disabled" : ""}>${alreadyRead ? "Já está no seu histórico" : "Marcar como lido"}</button><button class="btn btn-ghost" type="button" data-action="close-modal">Voltar</button></div>
+  </div>`;
+}
+
+export function exploreView({ books, themes, readBooks, query = "", themeId = "", externalBooks = [], externalQuery = "" }) {
+  const readIds = new Set(readBooks.map((item) => item.id));
+  return `<div class="page-enter">
+    <header class="catalog-page-hero">
+      <div><div class="eyebrow">Biblioteca compartilhada</div><h1>Encontre sua próxima grande história.</h1>
+      <p class="muted">Explore os títulos disponíveis nos clubes ou descubra outros livros pelo Open Library.</p></div>
+      <div class="catalog-ornament" aria-hidden="true">✳</div>
+    </header>
+    <section class="catalog-local">
+      <div class="section-head"><div><div class="eyebrow">Acervo do BookClub</div><h2>Nossos livros</h2></div><span class="badge">${books.length} ${books.length === 1 ? "título" : "títulos"} encontrados</span></div>
+      <form class="catalog-filters" data-form="catalog-search">
+        <div class="field"><label for="catalog-query">Título ou autor</label><input class="input" id="catalog-query" name="search" value="${escapeHtml(query)}" placeholder="O que você quer ler?" /></div>
+        <div class="field"><label for="catalog-theme">Tema</label><select class="select" id="catalog-theme" name="theme_id" data-catalog-theme><option value="">Todos os temas</option>${themes.map((theme) => `<option value="${theme.id}" ${String(theme.id) === String(themeId) ? "selected" : ""}>${escapeHtml(theme.name)}</option>`).join("")}</select></div>
+        <button class="btn btn-primary" type="submit">Pesquisar</button>
+      </form>
+      ${books.length ? `<div class="grid book-catalog">${books.map((book) => `<article class="card catalog-book">
+        ${bookCover(book, false, true)}
+        <div class="catalog-book-info"><div class="eyebrow">${escapeHtml(book.themes?.[0] || "Literatura")}</div><h3>${escapeHtml(book.title)}</h3><p class="small muted">${escapeHtml(book.author)}</p><p class="small muted">${book.page_count ? `${book.page_count} páginas` : "Páginas não informadas"}</p>
+        <div class="card-actions"><button type="button" class="btn btn-ghost btn-compact" data-book-detail="${book.id}">Ver detalhes</button><button type="button" class="link-button" data-add-read-book="${book.id}" ${readIds.has(book.id) ? "disabled" : ""}>${readIds.has(book.id) ? "✓ Já lido" : "+ Já li"}</button></div></div>
+      </article>`).join("")}</div>` : `<div class="empty"><h3>Nenhum livro encontrado</h3><p>Experimente outra busca ou selecione um tema diferente.</p></div>`}
+    </section>
+    <section class="section external-catalog">
+      <div class="section-head"><div><div class="eyebrow">Descobertas além do acervo</div><h2>Explore o Open Library</h2><p class="muted small">Pesquise títulos ou autores e adicione um livro ao seu histórico de leitura.</p></div></div>
+      <form class="catalog-search" data-form="external-search"><div class="catalog-search-field">
+        <input class="input" name="q" minlength="2" maxlength="120" required autocomplete="off" value="${escapeHtml(externalQuery)}" placeholder="Ex.: Clarice Lispector, fantasia, contos…" data-external-search-input aria-autocomplete="list" aria-expanded="false" aria-controls="book-autocomplete" />
+        <div class="book-autocomplete" id="book-autocomplete" data-book-autocomplete role="listbox" hidden></div></div>
+        <button class="btn btn-secondary" type="submit">Buscar livros</button></form>
+      ${externalBooks.length ? `<div class="external-results">${externalBooks.map((book, index) => `<article class="catalog-book card external-book">
+        ${bookCover(book, false, true)}<div class="catalog-book-info"><h3>${escapeHtml(book.title)}</h3>
+        <p class="muted small">${escapeHtml(book.author)} · ${book.page_count} páginas${book.first_publish_year ? ` · ${escapeHtml(book.first_publish_year)}` : ""}</p>
+        <div class="badges">${(book.theme_names || []).slice(0, 3).map((name) => `<span class="badge">${escapeHtml(name)}</span>`).join("")}</div>
+        <div class="card-actions"><button class="btn ${book.already_read ? "btn-ghost" : "btn-primary"}" data-import-book="${index}" ${book.already_read ? "disabled" : ""}>${book.already_read ? "✓ Já lido" : "Adicionar aos lidos"}</button>${String(book.source_url || "").startsWith("https://openlibrary.org/") ? `<a class="source-link small" href="${escapeHtml(book.source_url)}" target="_blank" rel="noopener noreferrer">Ver na fonte ↗</a>` : ""}</div>
+        </div></article>`).join("")}</div>` : externalQuery ? `<div class="empty">Nenhum resultado para “${escapeHtml(externalQuery)}”.</div>` : ""}
+    </section>
+  </div>`;
+}

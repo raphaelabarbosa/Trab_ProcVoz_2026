@@ -12,6 +12,12 @@ Interface web local feita com HTML, CSS e JavaScript em módulos ES. A opção s
 - Perfil com edição das preferências e histórico filtrável por tema.
 - Importação da estante de livros lidos do Skoob diretamente pelo perfil.
 
+## Comportamento da interface
+
+- Capas externas ficam contidas no cartão e usam uma capa textual quando a imagem falha.
+- Controles têm foco visível, resposta imediata ao toque e animações reduzidas conforme a preferência do sistema.
+- No celular, modais respeitam a altura visível, campos mantêm tamanho legível e áreas seguras são consideradas.
+
 A autenticação usa armazenamento de sessão do navegador. Assim, uma nova sessão abre no login; depois de autenticar, recarregar a mesma aba mantém a sessão ativa até ela ser encerrada.
 
 ## Organização

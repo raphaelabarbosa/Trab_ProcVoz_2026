@@ -13,6 +13,9 @@ export const state = {
   drawnBookIds: new Set(),
   authMode: "login",
   profileFilterThemeId: "",
+  catalogQuery: "",
+  catalogThemeId: "",
+  dashboardFeaturedGroup: null,
 };
 
 export function resetPrivateState() {
@@ -27,5 +30,8 @@ export function resetPrivateState() {
   state.drawnBook = null;
   state.drawnBookIds.clear();
   state.profileFilterThemeId = "";
+  state.catalogQuery = "";
+  state.catalogThemeId = "";
+  state.dashboardFeaturedGroup = null;
 }
 
