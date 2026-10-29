@@ -1,21 +1,14 @@
----
-marp: true
-theme: default
-paginate: true
+# Slide do Trabalho de Processamento de Voz
 
----
+## Slide 1 — Título
 
-# BookClub
+**Trabalho de Processamento de Voz**
 
-## Plataforma para clubes do livro
+2026.1
 
-**Trabalho de Processamento de Voz — 2026.1**
+**Membros:** [Nome 1, Nome 2, Nome 3]
 
-Raphaela Barbosa · Pedro Cintra · Enzo Sampaio
-
-**Professor:** Fernando Gil
-
-15/10/2026
+**Professor:** [Nome do professor]
 
 ---
 
