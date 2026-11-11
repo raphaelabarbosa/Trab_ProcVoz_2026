@@ -1,12 +1,12 @@
 import { endpoints, session } from "./api.js?v=20261029.1";
 import { resetPrivateState, state } from "./state.js?v=20261029.1";
-import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261029.1";
+import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261111.1";
 import { drawBook } from "./draw.js?v=20261029.1";
-import { authView } from "./views/auth.js?v=20261029.1";
-import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261029.1";
-import { administrationModal, groupView } from "./views/group.js?v=20261029.1";
-import { bookDetailModal, exploreView } from "./views/explore.js?v=20261029.1";
-import { profileView } from "./views/profile.js?v=20261029.1";
+import { authView } from "./views/auth.js?v=20261111.1";
+import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261111.1";
+import { administrationModal, groupView } from "./views/group.js?v=20261111.1";
+import { bookDetailModal, exploreView } from "./views/explore.js?v=20261111.1";
+import { profileView } from "./views/profile.js?v=20261111.1";
 
 
 const app = document.querySelector("#app");
@@ -219,6 +219,12 @@ async function bootstrap() {
 
 
 document.addEventListener("click", async (event) => {
+  if (event.target.closest(".skip-link")) {
+    event.preventDefault();
+    document.querySelector("#main-content")?.focus();
+    return;
+  }
+
   const removeMember = event.target.closest("[data-remove-member]");
   if (removeMember && state.currentGroup?.my_role === "host") {
     const member = state.currentGroup.members.find((item) => item.id === Number(removeMember.dataset.removeMember));

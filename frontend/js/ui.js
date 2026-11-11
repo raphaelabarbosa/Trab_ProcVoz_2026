@@ -23,10 +23,11 @@ export function toast(message, type = "ok") {
 
 export function modal(content) {
   const root = document.querySelector("#modal-root");
-  root.innerHTML = `<div class="modal-backdrop" data-modal-backdrop><div class="modal">${content}</div></div>`;
+  root.innerHTML = `<div class="modal-backdrop" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true" aria-label="Janela do BookClub" tabindex="-1">${content}</div></div>`;
   root.querySelector("[data-modal-backdrop]").addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeModal();
   });
+  root.querySelector(".modal [autofocus], .modal input, .modal button")?.focus();
 }
 
 export function celebrateCompletion(title) {
@@ -60,29 +61,30 @@ export function progressBar(percentage, label = "Progresso") {
 
 export function shell({ user, active = "home", content }) {
   const nav = [
-    ["home", "Início", "#/"],
-    ["groups", "Meus clubes", "#/clubs"],
-    ["explore", "Explorar livros", "#/explore"],
-    ["profile", "Meu perfil", "#/profile"],
+    ["home", "Início", "Início", "⌂", "#/"],
+    ["groups", "Meus clubes", "Clubes", "▣", "#/clubs"],
+    ["explore", "Explorar livros", "Livros", "▤", "#/explore"],
+    ["profile", "Meu perfil", "Perfil", "◉", "#/profile"],
   ];
   return `
     <div class="shell">
+      <a href="#main-content" class="skip-link">Ir para o conteúdo</a>
       <header class="site-header">
         <div class="site-header-inner">
           <a class="brand" href="#/" aria-label="BookClub - início">
-            <span class="brand-icon" aria-hidden="true">✦</span><span class="brand-text">bookclub<span class="brand-dot">.</span></span>
+            <span class="brand-icon" aria-hidden="true">b<span class="brand-dot">.</span></span><span class="brand-text">bookclub<span class="brand-dot">.</span></span>
           </a>
           <nav class="nav" aria-label="Navegação principal">
-            ${nav.map(([key, label, href]) => `<a href="${href}" class="${active === key ? "active" : ""}" ${active === key ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
+            ${nav.map(([key, label, mobileLabel, icon, href]) => `<a href="${href}" class="${active === key ? "active" : ""}" ${active === key ? 'aria-current="page"' : ""}><span class="nav-icon" aria-hidden="true">${icon}</span><span class="nav-label">${label}</span><span class="nav-mobile-label">${mobileLabel}</span></a>`).join("")}
           </nav>
           <div class="header-actions">
             <div class="user-mini"><strong>${escapeHtml(user.name)}</strong><span>${escapeHtml(user.email)}</span></div><span class="avatar header-avatar" aria-hidden="true">${escapeHtml(initials(user.name))}</span>
-            <button class="btn btn-ghost btn-compact" data-action="logout">Sair</button>
+            <button class="btn btn-ghost btn-compact header-logout" data-action="logout">Sair</button>
           </div>
         </div>
       </header>
-      <main class="main" id="main-content">${content}</main>
-      <footer class="site-footer"><span>bookclub<span class="brand-dot">.</span></span><span>Uma comunidade, infinitas histórias.</span></footer>
+      <main class="main" id="main-content" tabindex="-1">${content}</main>
+      <footer class="site-footer"><span>bookclub<span class="brand-dot">.</span></span><span>Mais histórias. Mais encontros.</span></footer>
     </div>`;
 }
 

@@ -1,4 +1,4 @@
-import { bookCover, escapeHtml } from "../ui.js?v=20261015.6";
+import { bookCover, escapeHtml } from "../ui.js?v=20261111.1";
 
 export function bookDetailModal(book, alreadyRead = false) {
   return `<div class="catalog-detail">
@@ -17,16 +17,16 @@ export function exploreView({ books, themes, readBooks, query = "", themeId = ""
   const readIds = new Set(readBooks.map((item) => item.id));
   return `<div class="page-enter">
     <header class="catalog-page-hero">
-      <div><div class="eyebrow">Biblioteca compartilhada</div><h1>Encontre sua próxima grande história.</h1>
-      <p class="muted">Explore os títulos disponíveis nos clubes ou descubra outros livros pelo Open Library.</p></div>
-      <div class="catalog-ornament" aria-hidden="true">✳</div>
+      <div><div class="eyebrow">Entre páginas e possibilidades</div><h1>O próximo favorito <em>está por aqui.</em></h1>
+      <p class="muted">Pesquise nosso acervo e descubra novos títulos para a sua estante.</p></div>
+      <div class="catalog-ornament" aria-hidden="true"><span>BOOKS</span><span>FOR</span><span>EVERYONE ↗</span></div>
     </header>
     <section class="catalog-local">
-      <div class="section-head"><div><div class="eyebrow">Acervo do BookClub</div><h2>Nossos livros</h2></div><span class="badge">${books.length} ${books.length === 1 ? "título" : "títulos"} encontrados</span></div>
+      <div class="section-head"><div><div class="eyebrow">Acervo selecionado</div><h2>Explore a biblioteca</h2></div><span class="section-count">${books.length} ${books.length === 1 ? "título" : "títulos"}</span></div>
       <form class="catalog-filters" data-form="catalog-search">
         <div class="field"><label for="catalog-query">Título ou autor</label><input class="input" id="catalog-query" name="search" value="${escapeHtml(query)}" placeholder="O que você quer ler?" /></div>
         <div class="field"><label for="catalog-theme">Tema</label><select class="select" id="catalog-theme" name="theme_id" data-catalog-theme><option value="">Todos os temas</option>${themes.map((theme) => `<option value="${theme.id}" ${String(theme.id) === String(themeId) ? "selected" : ""}>${escapeHtml(theme.name)}</option>`).join("")}</select></div>
-        <button class="btn btn-primary" type="submit">Pesquisar</button>
+        <button class="btn btn-primary" type="submit">Buscar <span aria-hidden="true">→</span></button>
       </form>
       ${books.length ? `<div class="grid book-catalog">${books.map((book) => `<article class="card catalog-book">
         ${bookCover(book, false, true)}
@@ -35,7 +35,7 @@ export function exploreView({ books, themes, readBooks, query = "", themeId = ""
       </article>`).join("")}</div>` : `<div class="empty"><h3>Nenhum livro encontrado</h3><p>Experimente outra busca ou selecione um tema diferente.</p></div>`}
     </section>
     <section class="section external-catalog">
-      <div class="section-head"><div><div class="eyebrow">Descobertas além do acervo</div><h2>Explore o Open Library</h2><p class="muted small">Pesquise títulos ou autores e adicione um livro ao seu histórico de leitura.</p></div></div>
+      <div class="section-head"><div><div class="eyebrow">O mundo dos livros</div><h2>Explore além da estante</h2><p class="muted small">Busque no Open Library e adicione os títulos que já leu ao seu histórico.</p></div></div>
       <form class="catalog-search" data-form="external-search"><div class="catalog-search-field">
         <input class="input" name="q" minlength="2" maxlength="120" required autocomplete="off" value="${escapeHtml(externalQuery)}" placeholder="Ex.: Clarice Lispector, fantasia, contos…" data-external-search-input aria-autocomplete="list" aria-expanded="false" aria-controls="book-autocomplete" />
         <div class="book-autocomplete" id="book-autocomplete" data-book-autocomplete role="listbox" hidden></div></div>

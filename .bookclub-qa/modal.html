@@ -1,0 +1,68 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="file:///C:/codigos/Processamento%20de%20Voz/Trab_ProcVoz_2026/frontend/styles.css" /><link rel="stylesheet" href="file:///C:/codigos/Processamento%20de%20Voz/Trab_ProcVoz_2026/frontend/editorial.css" /></head><body><div id="app">
+    <div class="shell">
+      <a href="#main-content" class="skip-link">Ir para o conteúdo</a>
+      <header class="site-header">
+        <div class="site-header-inner">
+          <a class="brand" href="#/" aria-label="BookClub - início">
+            <span class="brand-icon" aria-hidden="true">b<span class="brand-dot">.</span></span><span class="brand-text">bookclub<span class="brand-dot">.</span></span>
+          </a>
+          <nav class="nav" aria-label="Navegação principal">
+            <a href="#/" class="" ><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Início</span><span class="nav-mobile-label">Início</span></a><a href="#/clubs" class="" ><span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">Meus clubes</span><span class="nav-mobile-label">Clubes</span></a><a href="#/explore" class="active" aria-current="page"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Explorar livros</span><span class="nav-mobile-label">Livros</span></a><a href="#/profile" class="" ><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Meu perfil</span><span class="nav-mobile-label">Perfil</span></a>
+          </nav>
+          <div class="header-actions">
+            <div class="user-mini"><strong>Ana Martins</strong><span>ana@example.com</span></div><span class="avatar header-avatar" aria-hidden="true">AM</span>
+            <button class="btn btn-ghost btn-compact header-logout" data-action="logout">Sair</button>
+          </div>
+        </div>
+      </header>
+      <main class="main" id="main-content" tabindex="-1"><div class="page-enter">
+    <header class="catalog-page-hero">
+      <div><div class="eyebrow">Entre páginas e possibilidades</div><h1>O próximo favorito <em>está por aqui.</em></h1>
+      <p class="muted">Pesquise nosso acervo e descubra novos títulos para a sua estante.</p></div>
+      <div class="catalog-ornament" aria-hidden="true"><span>BOOKS</span><span>FOR</span><span>EVERYONE ↗</span></div>
+    </header>
+    <section class="catalog-local">
+      <div class="section-head"><div><div class="eyebrow">Acervo selecionado</div><h2>Explore a biblioteca</h2></div><span class="section-count">4 títulos</span></div>
+      <form class="catalog-filters" data-form="catalog-search">
+        <div class="field"><label for="catalog-query">Título ou autor</label><input class="input" id="catalog-query" name="search" value="" placeholder="O que você quer ler?" /></div>
+        <div class="field"><label for="catalog-theme">Tema</label><select class="select" id="catalog-theme" name="theme_id" data-catalog-theme><option value="">Todos os temas</option><option value="1" >Clássicos</option><option value="2" >Romance</option><option value="3" >Ficção científica</option></select></div>
+        <button class="btn btn-primary" type="submit">Buscar <span aria-hidden="true">→</span></button>
+      </form>
+      <div class="grid book-catalog"><article class="card catalog-book">
+        <div class="book-cover-frame compact"><div class="book-cover " >Dom Casmurro</div></div>
+        <div class="catalog-book-info"><div class="eyebrow">Clássicos</div><h3>Dom Casmurro</h3><p class="small muted">Machado de Assis</p><p class="small muted">256 páginas</p>
+        <div class="card-actions"><button type="button" class="btn btn-ghost btn-compact" data-book-detail="1">Ver detalhes</button><button type="button" class="link-button" data-add-read-book="1" >+ Já li</button></div></div>
+      </article><article class="card catalog-book">
+        <div class="book-cover-frame compact"><div class="book-cover " >O Conto da Aia</div></div>
+        <div class="catalog-book-info"><div class="eyebrow">Ficção científica</div><h3>O Conto da Aia</h3><p class="small muted">Margaret Atwood</p><p class="small muted">368 páginas</p>
+        <div class="card-actions"><button type="button" class="btn btn-ghost btn-compact" data-book-detail="2">Ver detalhes</button><button type="button" class="link-button" data-add-read-book="2" >+ Já li</button></div></div>
+      </article><article class="card catalog-book">
+        <div class="book-cover-frame compact"><div class="book-cover " >Orgulho e Preconceito</div></div>
+        <div class="catalog-book-info"><div class="eyebrow">Romance</div><h3>Orgulho e Preconceito</h3><p class="small muted">Jane Austen</p><p class="small muted">424 páginas</p>
+        <div class="card-actions"><button type="button" class="btn btn-ghost btn-compact" data-book-detail="3">Ver detalhes</button><button type="button" class="link-button" data-add-read-book="3" >+ Já li</button></div></div>
+      </article><article class="card catalog-book">
+        <div class="book-cover-frame compact"><div class="book-cover " >A Vida Invisível de Eurídice Gusmão</div></div>
+        <div class="catalog-book-info"><div class="eyebrow">Romance</div><h3>A Vida Invisível de Eurídice Gusmão</h3><p class="small muted">Martha Batalha</p><p class="small muted">192 páginas</p>
+        <div class="card-actions"><button type="button" class="btn btn-ghost btn-compact" data-book-detail="4">Ver detalhes</button><button type="button" class="link-button" data-add-read-book="4" >+ Já li</button></div></div>
+      </article></div>
+    </section>
+    <section class="section external-catalog">
+      <div class="section-head"><div><div class="eyebrow">O mundo dos livros</div><h2>Explore além da estante</h2><p class="muted small">Busque no Open Library e adicione os títulos que já leu ao seu histórico.</p></div></div>
+      <form class="catalog-search" data-form="external-search"><div class="catalog-search-field">
+        <input class="input" name="q" minlength="2" maxlength="120" required autocomplete="off" value="" placeholder="Ex.: Clarice Lispector, fantasia, contos…" data-external-search-input aria-autocomplete="list" aria-expanded="false" aria-controls="book-autocomplete" />
+        <div class="book-autocomplete" id="book-autocomplete" data-book-autocomplete role="listbox" hidden></div></div>
+        <button class="btn btn-secondary" type="submit">Buscar livros</button></form>
+      
+    </section>
+  </div></main>
+      <footer class="site-footer"><span>bookclub<span class="brand-dot">.</span></span><span>Mais histórias. Mais encontros.</span></footer>
+    </div></div><div id="modal-root"><div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="catalog-detail">
+    <div class="modal-head"><div><div class="eyebrow">Biblioteca do BookClub</div><h2>Sobre este livro</h2></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar">×</button></div>
+    <div class="book-card"><div class="book-cover-frame "><div class="book-cover " >A Vida Invisível de Eurídice Gusmão</div></div><div>
+      <h3>A Vida Invisível de Eurídice Gusmão</h3>
+      <p class="muted">Martha Batalha · 192 páginas</p>
+      <div class="badges"><span class="badge">Romance</span></div>
+    </div></div>
+    <p class="muted small">Os livros da biblioteca podem ser escolhidos pelos clubes de acordo com suas regras de seleção.</p>
+    <div class="card-actions"><button class="btn btn-primary" type="button" data-add-read-book="4" >Marcar como lido</button><button class="btn btn-ghost" type="button" data-action="close-modal">Voltar</button></div>
+  </div></div></div></div></body></html>

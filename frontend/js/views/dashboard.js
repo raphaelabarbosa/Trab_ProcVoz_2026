@@ -1,20 +1,21 @@
-import { bookCover, escapeHtml, progressBar, themeModeLabel } from "../ui.js?v=20261029.1";
+import { bookCover, escapeHtml, progressBar, themeModeLabel } from "../ui.js?v=20261111.1";
 
 function groupCard(group) {
   const mine = Boolean(group.my_role);
   return `
-    <article class="card clickable">
+    <article class="card clickable club-card">
+      <div class="club-card-top"><span class="club-symbol" aria-hidden="true">${escapeHtml(group.name.trim().charAt(0).toUpperCase() || "B")}</span><span class="club-card-type">${mine ? "Seu clube" : "Comunidade aberta"}</span></div>
       <div class="badges">
         <span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span>
         <span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span>
       </div>
       <h3>${escapeHtml(group.name)}</h3>
-      <p class="muted small">${escapeHtml(group.description || "Clube de leitura")}</p>
-      <p class="small"><strong>${group.member_count}</strong> membro(s)${group.fixed_theme_name ? ` • ${escapeHtml(group.fixed_theme_name)}` : ""}</p>
+      <p class="muted small club-description">${escapeHtml(group.description || "Um espaço para ler e conversar sobre livros.")}</p>
+      <p class="small club-meta"><span aria-hidden="true">◉</span> ${group.member_count} ${group.member_count === 1 ? "pessoa" : "pessoas"}${group.fixed_theme_name ? ` <span aria-hidden="true">·</span> ${escapeHtml(group.fixed_theme_name)}` : ""}</p>
       <div class="card-actions">
         ${mine
-          ? `<button class="btn btn-secondary" data-open-group="${group.id}">Abrir clube</button>`
-          : `<button class="btn btn-primary" data-join-group="${group.id}">Entrar no clube</button>`}
+          ? `<button class="btn btn-secondary" data-open-group="${group.id}">Acessar clube <span aria-hidden="true">↗</span></button>`
+          : `<button class="btn btn-ghost" data-join-group="${group.id}">Participar <span aria-hidden="true">↗</span></button>`}
       </div>
     </article>`;
 }
@@ -24,12 +25,12 @@ function featuredReading(group, user) {
   if (!cycle) return "";
   const mine = cycle.progress.find((item) => item.user_id === user.id);
   const percentage = mine?.percentage || 0;
-  return `<section class="reading-feature page-enter">
-    <div><div class="eyebrow">Continue sua leitura</div><h2>O clube está virando a página.</h2>
-      <p class="muted">Você está lendo com <strong>${escapeHtml(group.name)}</strong>. Registre seu avanço e acompanhe o ritmo da comunidade.</p>
-      <div class="stat-strip"><div class="stat-item"><strong>${percentage}%</strong><span>seu progresso</span></div><div class="stat-item"><strong>${cycle.progress.length}</strong><span>leitores no ciclo</span></div><div class="stat-item"><strong>${cycle.book.page_count}</strong><span>páginas no livro</span></div></div>
+  return `<section class="reading-feature page-enter" aria-labelledby="reading-title">
+    <div><div class="eyebrow">Na sua estante agora</div><h2 id="reading-title">Seu próximo capítulo começa aqui.</h2>
+      <p class="muted">A leitura de <strong>${escapeHtml(group.name)}</strong> está em andamento. Continue de onde parou.</p>
+      <div class="stat-strip"><div class="stat-item"><strong>${percentage}%</strong><span>do livro lido</span></div><div class="stat-item"><strong>${cycle.progress.length}</strong><span>participantes</span></div><div class="stat-item"><strong>${cycle.book.page_count}</strong><span>páginas no total</span></div></div>
     </div>
-    <div class="reading-actions"><div class="reading-book">${bookCover(cycle.book)}<div><div class="badges">${cycle.theme ? `<span class="badge accent">${escapeHtml(cycle.theme.name)}</span>` : ""}</div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)}</p>${progressBar(percentage, `Seu progresso em ${cycle.book.title}`)}<span class="small muted">${mine?.current_page || 0} de ${cycle.book.page_count} páginas</span></div></div><button class="btn btn-primary" data-open-group="${group.id}">Continuar leitura</button></div>
+    <div class="reading-actions"><div class="reading-book">${bookCover(cycle.book)}<div><div class="eyebrow">Livro do momento</div><div class="badges">${cycle.theme ? `<span class="badge accent">${escapeHtml(cycle.theme.name)}</span>` : ""}</div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)}</p>${progressBar(percentage, `Seu progresso em ${cycle.book.title}`)}<span class="small muted">${mine?.current_page || 0} de ${cycle.book.page_count} páginas</span></div></div><button class="btn btn-primary" data-open-group="${group.id}">Continuar leitura <span aria-hidden="true">↗</span></button></div>
   </section>`;
 }
 
@@ -37,42 +38,47 @@ export function dashboardView({ user, groups, featuredGroup = null, readBookCoun
   const mine = groups.filter((group) => group.my_role);
   const discover = groups.filter((group) => !group.my_role);
   return `<div class="page-enter">
-    <div class="topbar">
+    <div class="topbar dashboard-heading">
       <div>
-        <div class="eyebrow">${clubsOnly ? "Seus espaços" : "Olá, " + escapeHtml(user.name.split(" ")[0])}</div>
-        <h2>${clubsOnly ? "Clubes de leitura" : "Sua estante coletiva"}</h2>
-        <p class="muted">${clubsOnly ? "Acompanhe os clubes em que participa ou descubra novos grupos." : "Escolha uma conversa, acompanhe seu livro do mês e continue de onde parou."}</p>
+        <div class="eyebrow">${clubsOnly ? "Comunidades de leitura" : "Seu espaço de leitura"}</div>
+        <h2>${clubsOnly ? "Encontre sua comunidade." : `Olá, ${escapeHtml(user.name.split(" ")[0])}<span class="heading-accent">.</span>`}</h2>
+        <p class="muted">${clubsOnly ? "Seus clubes, suas conversas e novas histórias para descobrir." : "Sua próxima boa leitura fica ainda melhor em companhia."}</p>
       </div>
       <div class="toolbar">
-        <button class="btn btn-ghost" data-action="join-code">Entrar com código</button>
-        <button class="btn btn-primary" data-action="create-group">＋ Criar clube</button>
+        <button class="btn btn-ghost" data-action="join-code">Tenho um convite</button>
+        <button class="btn btn-primary" data-action="create-group"><span aria-hidden="true">＋</span> Novo clube</button>
       </div>
     </div>
 
     ${clubsOnly ? "" : `
-      <section class="hero">
-        <div>
-          <div class="eyebrow">Próxima leitura</div>
-          <h1>Um livro novo para todo mundo.</h1>
-          <p class="muted">O host pode cruzar o histórico dos membros com o tema do clube e retirar automaticamente os livros já lidos antes da escolha.</p>
+      <section class="hero" aria-labelledby="home-hero-title">
+        <div class="hero-copy">
+          <div class="eyebrow">Histórias que conectam</div>
+          <h1 id="home-hero-title">Ler é bom.<br /><em>Juntos, é melhor.</em></h1>
+          <p class="muted">Crie seu clube, descubra livros e compartilhe cada capítulo com pessoas que amam ler.</p>
           <div class="card-actions">
-            <button class="btn btn-primary" data-action="create-group">Criar um clube</button>
-            <button class="btn btn-ghost" data-nav="#/clubs">Explorar clubes</button>
+            <button class="btn btn-primary" data-action="create-group">Começar um clube <span aria-hidden="true">↗</span></button>
+            <button class="btn btn-ghost" data-nav="#/clubs">Descobrir clubes</button>
           </div>
         </div>
-        <div class="hero-art" aria-hidden="true"><div class="book-stack"><span></span><span></span><span></span></div></div>
+        <div class="hero-art" aria-hidden="true"><div class="hero-edition"><span class="hero-edition-top">BOOKCLUB / 001</span><span class="hero-edition-symbol">&</span><span class="hero-edition-title">As melhores<br />histórias são<br /><i>compartilhadas.</i></span><span class="hero-edition-bottom">UMA COMUNIDADE DE LEITORES ✳</span></div></div>
+      </section>
+      <section class="dashboard-overview" aria-label="Sua atividade em números">
+        <div><span class="overview-number">${mine.length.toString().padStart(2, "0")}</span><span class="overview-label">${mine.length === 1 ? "clube que você participa" : "clubes que você participa"}</span></div>
+        <div><span class="overview-number">${readBookCount.toString().padStart(2, "0")}</span><span class="overview-label">${readBookCount === 1 ? "livro no seu histórico" : "livros no seu histórico"}</span></div>
+        <button class="overview-discover" data-nav="#/explore">Explore o catálogo <span aria-hidden="true">↗</span></button>
       </section>
       `}
     ${clubsOnly ? "" : featuredReading(featuredGroup, user)}
 
     <section class="section">
-      <div class="section-head"><div><div class="eyebrow">Minha leitura</div><h2>Meus clubes</h2></div>${clubsOnly ? "" : `<span class="badge">${readBookCount} livro(s) no histórico</span>`}</div>
-      ${mine.length ? `<div class="grid">${mine.map(groupCard).join("")}</div>` : `<div class="empty"><h3>Nenhum clube ainda</h3><p>Crie um grupo ou entre em um clube público para começar.</p></div>`}
+      <div class="section-head"><div><div class="eyebrow">Onde a leitura acontece</div><h2>Meus clubes</h2></div><span class="section-count">${mine.length} ${mine.length === 1 ? "clube" : "clubes"}</span></div>
+      ${mine.length ? `<div class="grid clubs-grid">${mine.map(groupCard).join("")}</div>` : `<div class="empty"><h3>Uma história começa por aqui.</h3><p>Crie seu primeiro clube ou encontre uma comunidade para ler junto.</p><button class="btn btn-primary" data-action="create-group">Criar meu clube</button></div>`}
     </section>
 
     <section class="section">
-      <div class="section-head"><div><div class="eyebrow">Descobrir</div><h2>Clubes públicos</h2></div></div>
-      ${discover.length ? `<div class="grid">${discover.map(groupCard).join("")}</div>` : `<div class="empty">Você já participa de todos os clubes públicos disponíveis.</div>`}
+      <div class="section-head"><div><div class="eyebrow">Novas conversas</div><h2>Descubra outros clubes</h2></div><span class="section-count">${discover.length} disponíveis</span></div>
+      ${discover.length ? `<div class="grid clubs-grid">${discover.map(groupCard).join("")}</div>` : `<div class="empty"><h3>Você está em dia com os clubes.</h3><p>Novas comunidades aparecerão aqui quando forem criadas.</p></div>`}
     </section></div>`;
 }
 

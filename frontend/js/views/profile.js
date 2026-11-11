@@ -1,9 +1,9 @@
-import { bookCover, escapeHtml, initials } from "../ui.js?v=20261029.1";
+import { bookCover, escapeHtml, initials } from "../ui.js?v=20261111.1";
 
 export function profileView({ user, themes, readBooks, filterThemeId = "", externalBooks = [], externalQuery = "" }) {
   const selectedThemes = new Set(user.themes.map((theme) => theme.id));
   return `<div class="page-enter">
-    <section class="profile-summary"><span class="avatar">${escapeHtml(initials(user.name))}</span><div><div class="eyebrow">Sua estante</div><h2>${escapeHtml(user.name)}</h2><p class="muted small">Preferências e leituras ajudam seu clube a descobrir o próximo livro.</p></div><div class="profile-stats"><span><strong>${readBooks.length}</strong>lidos</span><span><strong>${user.themes.length}</strong>temas</span></div></section>
+    <section class="profile-summary"><span class="avatar">${escapeHtml(initials(user.name))}</span><div><div class="eyebrow">Meu espaço</div><h2>${escapeHtml(user.name)}</h2><p class="muted small">Sua história como leitor, capítulo por capítulo.</p></div><div class="profile-stats"><span><strong>${readBooks.length}</strong>livros lidos</span><span><strong>${user.themes.length}</strong>temas favoritos</span></div></section>
     <div class="profile-grid"><section class="card profile-form-card">
         <div class="eyebrow">Preferências</div><h3>Dados e temas favoritos</h3>
         <form class="form" data-form="profile">
