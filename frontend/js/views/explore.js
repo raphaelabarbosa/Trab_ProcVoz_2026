@@ -37,7 +37,7 @@ export function exploreView({ books, themes, readBooks, query = "", themeId = ""
     <section class="section external-catalog">
       <div class="section-head"><div><div class="eyebrow">O mundo dos livros</div><h2>Explore além da estante</h2><p class="muted small">Busque no Open Library e adicione os títulos que já leu ao seu histórico.</p></div></div>
       <form class="catalog-search" data-form="external-search"><div class="catalog-search-field">
-        <input class="input" name="q" minlength="2" maxlength="120" required autocomplete="off" value="${escapeHtml(externalQuery)}" placeholder="Ex.: Clarice Lispector, fantasia, contos…" data-external-search-input aria-autocomplete="list" aria-expanded="false" aria-controls="book-autocomplete" />
+        <input class="input" name="q" minlength="2" maxlength="120" required autocomplete="off" value="${escapeHtml(externalQuery)}" placeholder="Ex.: Clarice Lispector, fantasia, contos…" aria-label="Buscar por título, autor ou assunto no Open Library" data-external-search-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="book-autocomplete" />
         <div class="book-autocomplete" id="book-autocomplete" data-book-autocomplete role="listbox" hidden></div></div>
         <button class="btn btn-secondary" type="submit">Buscar livros</button></form>
       ${externalBooks.length ? `<div class="external-results">${externalBooks.map((book, index) => `<article class="catalog-book card external-book">

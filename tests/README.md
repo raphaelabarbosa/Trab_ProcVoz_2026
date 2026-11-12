@@ -11,6 +11,8 @@ Também cobrem conclusão de leitura, inclusão no histórico e rollback em caso
 - `test_group_admin.py`: permissões de administração, remoção de membros e exclusão dos dados do clube (cliente HTTP da API + banco em memória).
 - `test_skoob.py`: importação da estante do Skoob.
 - `test_draw.mjs`: testes JavaScript do sorteio (requer Node.js; o aplicativo funciona sem ele).
+- `test_autocomplete.mjs`: navegação e atualização das sugestões de livros externos.
+- `test_state.mjs`: limpeza do estado de seleção e da sessão.
 - `test_open_library.py`: normalização dos resultados e mapeamento de temas do Open Library.
 - `test_api_smoke.py`: health check, login de demonstração e prévia de seleção (usa o banco indicado em `BOOKCLUB_DB_PATH`, com a conta demo; no Docker é um arquivo temporário).
 
@@ -39,7 +41,7 @@ Os testes não acessam a internet: o `conftest.py` substitui a busca do Open Lib
 Para os testes JavaScript:
 
 ```bash
-node --test tests/test_draw.mjs
+node --test tests/test_draw.mjs tests/test_autocomplete.mjs tests/test_state.mjs
 ```
 
 No Windows, para isolar do banco local, use `.\.venv311\Scripts\python.exe -m pytest tests/test_selection.py tests/test_completion.py tests/test_group_admin.py tests/test_open_library.py -q`.

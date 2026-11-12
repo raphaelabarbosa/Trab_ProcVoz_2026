@@ -11,11 +11,45 @@ export function initials(name = "?") {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 }
 
+let modalReturnFocus = null;
+let previousBodyOverflow = "";
+
+function handleModalKeydown(event) {
+  const dialog = document.querySelector("#modal-root [role='dialog']");
+  if (!dialog) return;
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeModal();
+    return;
+  }
+  if (event.key !== "Tab") return;
+
+  const focusable = [...dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")]
+    .filter((element) => element.getClientRects().length && !element.closest("[hidden]"));
+  if (!focusable.length) {
+    event.preventDefault();
+    dialog.focus();
+    return;
+  }
+
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 export function toast(message, type = "ok") {
   const root = document.querySelector("#toast-root");
   if (!root) return;
   const el = document.createElement("div");
   el.className = `toast ${type === "error" ? "error" : ""}`;
+  el.setAttribute("role", type === "error" ? "alert" : "status");
   el.textContent = message;
   root.append(el);
   setTimeout(() => el.remove(), 3400);
@@ -23,11 +57,26 @@ export function toast(message, type = "ok") {
 
 export function modal(content) {
   const root = document.querySelector("#modal-root");
+  if (!root) return;
+  if (!root.querySelector("[role='dialog']")) {
+    modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    previousBodyOverflow = document.body.style.overflow;
+  }
   root.innerHTML = `<div class="modal-backdrop" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true" aria-label="Janela do BookClub" tabindex="-1">${content}</div></div>`;
+  const dialog = root.querySelector(".modal");
+  const heading = dialog.querySelector(".modal-head h2, .completion h2");
+  if (heading) {
+    heading.id = "bookclub-modal-title";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.removeAttribute("aria-label");
+  }
+  document.body.style.overflow = "hidden";
+  document.removeEventListener("keydown", handleModalKeydown);
+  document.addEventListener("keydown", handleModalKeydown);
   root.querySelector("[data-modal-backdrop]").addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeModal();
   });
-  root.querySelector(".modal [autofocus], .modal input, .modal button")?.focus();
+  (dialog.querySelector("[autofocus], input:not([disabled]), button:not([disabled])") || dialog).focus();
 }
 
 export function celebrateCompletion(title) {
@@ -44,10 +93,14 @@ export function celebrateCompletion(title) {
 export function closeModal() {
   const root = document.querySelector("#modal-root");
   if (root) root.innerHTML = "";
+  document.removeEventListener("keydown", handleModalKeydown);
+  document.body.style.overflow = previousBodyOverflow;
+  if (modalReturnFocus?.isConnected) modalReturnFocus.focus({ preventScroll: true });
+  modalReturnFocus = null;
 }
 
 export function loading() {
-  return `<div class="loading"><div><div class="spinner"></div><p class="small muted">Carregando…</p></div></div>`;
+  return `<div class="loading" role="status"><div><div class="spinner" aria-hidden="true"></div><p class="small muted">Carregando…</p></div></div>`;
 }
 
 export function themeModeLabel(mode) {

@@ -4,15 +4,34 @@ import { escapeHtml } from "./ui.js?v=20261111.1";
 let timer = null;
 let requestId = 0;
 let suggestions = [];
+let activeIndex = -1;
 
-function clear(input = document.querySelector("[data-external-search-input]")) {
+function clear(input) {
+  clearTimeout(timer);
+  requestId += 1;
   suggestions = [];
-  const list = document.querySelector("[data-book-autocomplete]");
+  activeIndex = -1;
+  const list = input.closest(".catalog-search-field")?.querySelector("[data-book-autocomplete]");
   if (list) {
     list.hidden = true;
     list.innerHTML = "";
   }
-  if (input) input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+}
+
+function highlight(input, index) {
+  const options = input.closest(".catalog-search-field")?.querySelectorAll("[data-book-autocomplete-index]") || [];
+  if (!options.length) return;
+
+  activeIndex = (index + options.length) % options.length;
+  options.forEach((option, optionIndex) => {
+    const selected = optionIndex === activeIndex;
+    option.classList.toggle("is-active", selected);
+    option.setAttribute("aria-selected", String(selected));
+  });
+  input.setAttribute("aria-activedescendant", options[activeIndex].id);
+  options[activeIndex].scrollIntoView({ block: "nearest" });
 }
 
 async function update(input) {
@@ -26,6 +45,9 @@ async function update(input) {
   const list = input.closest(".catalog-search-field")?.querySelector("[data-book-autocomplete]");
   if (!list) return;
 
+  suggestions = [];
+  activeIndex = -1;
+  input.removeAttribute("aria-activedescendant");
   list.hidden = false;
   list.innerHTML = '<div class="autocomplete-status small muted">Buscando sugestões…</div>';
   input.setAttribute("aria-expanded", "true");
@@ -41,30 +63,32 @@ async function update(input) {
     }
 
     list.innerHTML = books.map((book, index) => `
-      <button class="autocomplete-book" type="button" role="option" data-book-autocomplete-index="${index}">
+      <button class="autocomplete-book" type="button" role="option" id="book-autocomplete-option-${index}" aria-selected="false" tabindex="-1" data-book-autocomplete-index="${index}">
         <span class="autocomplete-book-title">${escapeHtml(book.title)}</span>
         <span class="autocomplete-book-meta">${escapeHtml(book.author)}${book.first_publish_year ? ` • ${escapeHtml(book.first_publish_year)}` : ""}</span>
       </button>`).join("");
   } catch {
     if (currentRequest !== requestId || !input.isConnected) return;
+    suggestions = [];
     list.innerHTML = '<div class="autocomplete-status small muted">Não foi possível carregar sugestões agora.</div>';
   }
+}
+
+function choose(input, index) {
+  const book = suggestions[index];
+  const form = input?.closest("form[data-form='external-search']");
+  if (!book || !form) return false;
+
+  input.value = book.title;
+  clear(input);
+  form.requestSubmit();
+  return true;
 }
 
 export function selectAutocompleteOption(event) {
   const option = event.target.closest("[data-book-autocomplete-index]");
   if (!option) return false;
-
-  const book = suggestions[Number(option.dataset.bookAutocompleteIndex)];
-  const input = document.querySelector("[data-external-search-input]");
-  const form = input?.closest("form[data-form='external-search']");
-  if (book && input && form) {
-    input.value = book.title;
-    requestId += 1;
-    clear(input);
-    form.requestSubmit();
-  }
-  return true;
+  return choose(option.closest(".catalog-search-field")?.querySelector("[data-external-search-input]"), Number(option.dataset.bookAutocompleteIndex));
 }
 
 export function bindExternalAutocomplete() {
@@ -72,13 +96,27 @@ export function bindExternalAutocomplete() {
     const input = event.target.closest("[data-external-search-input]");
     if (!input) return;
 
-    clearTimeout(timer);
-    if (input.value.trim().length < 2) {
-      requestId += 1;
-      clear(input);
-      return;
-    }
+    clear(input);
+    if (input.value.trim().length < 2) return;
     timer = setTimeout(() => update(input), 350);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const input = event.target.closest("[data-external-search-input]");
+    if (!input) return;
+    const list = input.closest(".catalog-search-field")?.querySelector("[data-book-autocomplete]");
+    if (!list || list.hidden) return;
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      clear(input);
+    } else if (suggestions.length && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      highlight(input, activeIndex < 0 && event.key === "ArrowUp" ? suggestions.length - 1 : activeIndex + (event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Enter" && activeIndex >= 0) {
+      event.preventDefault();
+      choose(input, activeIndex);
+    }
   });
 
   document.addEventListener("focusout", (event) => {

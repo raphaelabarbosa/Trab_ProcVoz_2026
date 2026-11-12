@@ -18,6 +18,12 @@ export const state = {
   dashboardFeaturedGroup: null,
 };
 
+export function resetGroupSelection() {
+  state.selectionPreview = null;
+  state.drawnBook = null;
+  state.drawnBookIds.clear();
+}
+
 export function resetPrivateState() {
   state.user = null;
   state.groups = [];
@@ -26,9 +32,7 @@ export function resetPrivateState() {
   state.readBooks = [];
   state.currentGroup = null;
   state.groupTab = "overview";
-  state.selectionPreview = null;
-  state.drawnBook = null;
-  state.drawnBookIds.clear();
+  resetGroupSelection();
   state.profileFilterThemeId = "";
   state.catalogQuery = "";
   state.catalogThemeId = "";

@@ -92,6 +92,7 @@ def _cycle_payload(conn: sqlite3.Connection, cycle: sqlite3.Row) -> dict:
         item = dict(row)
         item["percentage"] = round(min(100, item["current_page"] * 100 / book["page_count"]), 1)
         progress.append(item)
+    all_finished = bool(progress) and all(item["current_page"] >= book["page_count"] for item in progress)
     return {
         "id": cycle["id"],
         "cycle_key": cycle["cycle_key"],
@@ -103,15 +104,13 @@ def _cycle_payload(conn: sqlite3.Connection, cycle: sqlite3.Row) -> dict:
         "closed_at": cycle["closed_at"],
         "is_closed": bool(cycle["closed_at"]),
         "progress": progress,
-        "all_finished": bool(progress) and all(item["current_page"] >= book["page_count"] for item in progress),
-        "can_start_next": bool(cycle["closed_at"]) or (
-            bool(progress) and all(item["current_page"] >= book["page_count"] for item in progress)
-        ),
+        "all_finished": all_finished,
+        "can_start_next": bool(cycle["closed_at"]) or all_finished,
     }
 
 
 def _group_detail(conn: sqlite3.Connection, group_id: int, user_id: int) -> dict:
-    _require_member(conn, group_id, user_id)
+    member = _require_member(conn, group_id, user_id)
     group = conn.execute(
         """
         SELECT g.*, t.name AS fixed_theme_name
@@ -152,7 +151,7 @@ def _group_detail(conn: sqlite3.Connection, group_id: int, user_id: int) -> dict
             else None
         ),
         "invite_code": group["invite_code"] if group["host_user_id"] == user_id else None,
-        "my_role": _membership(conn, group_id, user_id)["role"],
+        "my_role": member["role"],
         "members": members,
         "current_cycle": _cycle_payload(conn, current_cycle) if current_cycle else None,
         "history": [_cycle_payload(conn, cycle) for cycle in cycles[:12]],

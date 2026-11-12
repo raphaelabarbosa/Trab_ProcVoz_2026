@@ -283,7 +283,7 @@ p { line-height: 1.65; }
 .badges { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 13px; }
 .form { display: grid; gap: 18px; }
 .field { display: grid; gap: 7px; }
-.field label { color: var(--ink); font-size: 13px; font-weight: 800; }
+.field label, .field-label { color: var(--ink); font-size: 13px; font-weight: 800; }
 .input, .select, .textarea {
   width: 100%;
   min-height: 48px;
@@ -474,6 +474,7 @@ p { line-height: 1.65; }
   text-align: left;
 }
 .autocomplete-book:focus-visible { background: var(--accent-soft); outline: none; }
+.autocomplete-book.is-active { background: var(--accent-soft); }
 .autocomplete-book-title { font-weight: 800; }
 .autocomplete-book-meta { color: var(--muted); font-size: 12px; }
 .autocomplete-status { padding: 12px; }

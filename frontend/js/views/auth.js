@@ -25,8 +25,8 @@ export function authView({ mode, themes }) {
             <div class="field"><label for="auth-email">E-mail</label><input class="input" id="auth-email" name="email" type="email" autocomplete="email" required placeholder="voce@email.com" /></div>
             <div class="field"><label for="auth-password">Senha</label><input class="input" id="auth-password" name="password" type="password" autocomplete="${register ? "new-password" : "current-password"}" required minlength="8" placeholder="Mínimo de 8 caracteres" /></div>
             ${register ? `
-              <div class="field">
-                <label>Temas que você gosta <span class="muted">(opcional)</span></label>
+              <div class="field" role="group" aria-labelledby="auth-themes-label">
+                <span class="field-label" id="auth-themes-label">Temas que você gosta <span class="muted">(opcional)</span></span>
                 <div class="check-grid">
                   ${themes.map((theme) => `<label class="check-chip"><input type="checkbox" name="theme_ids" value="${theme.id}" /><span>${escapeHtml(theme.name)}</span></label>`).join("")}
                 </div>

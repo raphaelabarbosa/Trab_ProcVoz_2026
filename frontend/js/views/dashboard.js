@@ -84,13 +84,13 @@ export function dashboardView({ user, groups, featuredGroup = null, readBookCoun
 
 export function createGroupModal(themes) {
   return `
-    <div class="modal-head"><div><div class="eyebrow">Novo espaço</div><h2>Criar clube</h2></div><button class="icon-button" data-action="close-modal">×</button></div>
+    <div class="modal-head"><div><div class="eyebrow">Novo espaço</div><h2>Criar clube</h2></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar janela">×</button></div>
     <form class="form" data-form="create-group">
-      <div class="field"><label>Nome do clube</label><input class="input" name="name" required minlength="2" placeholder="Ex.: Leituras de domingo" /></div>
-      <div class="field"><label>Descrição</label><textarea class="textarea" name="description" placeholder="Qual é a proposta do grupo?"></textarea></div>
-      <div class="field"><label>Visibilidade</label><select class="select" name="visibility"><option value="public">Público</option><option value="private">Privado</option></select></div>
-      <div class="field"><label>Como definir o tema</label><select class="select" name="theme_mode" data-theme-mode><option value="free">Livre</option><option value="fixed">Fixo</option><option value="rotating_match">Preferências</option></select></div>
-      <div class="field" data-fixed-theme hidden><label>Tema fixo</label><select class="select" name="fixed_theme_id"><option value="">Selecione…</option>${themes.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join("")}</select></div>
+      <div class="field"><label for="new-club-name">Nome do clube</label><input class="input" id="new-club-name" name="name" required minlength="2" placeholder="Ex.: Leituras de domingo" /></div>
+      <div class="field"><label for="new-club-description">Descrição</label><textarea class="textarea" id="new-club-description" name="description" placeholder="Qual é a proposta do grupo?"></textarea></div>
+      <div class="field"><label for="new-club-visibility">Visibilidade</label><select class="select" id="new-club-visibility" name="visibility"><option value="public">Público</option><option value="private">Privado</option></select></div>
+      <div class="field"><label for="new-club-mode">Como definir o tema</label><select class="select" id="new-club-mode" name="theme_mode" data-theme-mode><option value="free">Livre</option><option value="fixed">Fixo</option><option value="rotating_match">Preferências</option></select></div>
+      <div class="field" data-fixed-theme hidden><label for="new-club-theme">Tema fixo</label><select class="select" id="new-club-theme" name="fixed_theme_id"><option value="">Selecione…</option>${themes.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join("")}</select></div>
       <div class="notice" data-preferences-notice hidden>No modo “Preferências”, o sistema escolhe um tema presente nas preferências de pelo menos um membro e favorece temas ainda não usados recentemente.</div>
       <button class="btn btn-primary" type="submit">Criar clube</button>
     </form>`;
@@ -98,9 +98,9 @@ export function createGroupModal(themes) {
 
 export function joinCodeModal() {
   return `
-    <div class="modal-head"><div><div class="eyebrow">Clube privado</div><h2>Entrar com código</h2></div><button class="icon-button" data-action="close-modal">×</button></div>
+    <div class="modal-head"><div><div class="eyebrow">Clube privado</div><h2>Entrar com código</h2></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar janela">×</button></div>
     <form class="form" data-form="join-code">
-      <div class="field"><label>Código de convite</label><input class="input" name="invite_code" required maxlength="64" autocomplete="off" placeholder="Cole o código enviado pelo host" /></div>
+      <div class="field"><label for="invite-code">Código de convite</label><input class="input" id="invite-code" name="invite_code" required maxlength="64" autocomplete="off" placeholder="Cole o código enviado pelo host" /></div>
       <p class="muted small">Peça o código ao host do clube. Depois de entrar, o grupo passa a aparecer na sua lista.</p>
       <button class="btn btn-primary" type="submit">Entrar no clube</button>
     </form>`;
