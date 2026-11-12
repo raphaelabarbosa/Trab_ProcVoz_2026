@@ -31,6 +31,7 @@ SQLite (local) -> PostgreSQL (produção)
 - `routers/users.py`: perfil, preferências e livros lidos.
 - `routers/books.py`: catálogo e temas.
 - `routers/groups.py`: clubes, ciclos e progresso.
+- `routers/group_helpers.py`: consultas de apoio, permissões e montagem dos dados de clubes e ciclos.
 - `services/selection.py`: cálculo de tema, filtragem e escolha do livro.
 - `security.py`: hash de senha e sessão local.
 - `db.py`: abertura padronizada da conexão.

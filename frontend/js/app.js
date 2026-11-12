@@ -7,60 +7,10 @@ import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboar
 import { administrationModal, groupView } from "./views/group.js?v=20261111.1";
 import { bookDetailModal, exploreView } from "./views/explore.js?v=20261111.1";
 import { profileView } from "./views/profile.js?v=20261111.1";
+import { bindExternalAutocomplete, selectAutocompleteOption } from "./autocomplete.js?v=20261111.1";
 
 
 const app = document.querySelector("#app");
-let externalAutocompleteTimer = null;
-let externalAutocompleteRequest = 0;
-let externalAutocompleteBooks = [];
-
-
-function clearExternalAutocomplete(input = document.querySelector("[data-external-search-input]")) {
-  const list = document.querySelector("[data-book-autocomplete]");
-  externalAutocompleteBooks = [];
-  if (list) {
-    list.hidden = true;
-    list.innerHTML = "";
-  }
-  if (input) input.setAttribute("aria-expanded", "false");
-}
-
-
-async function updateExternalAutocomplete(input) {
-  const query = input.value.trim();
-  if (query.length < 2) {
-    clearExternalAutocomplete(input);
-    return;
-  }
-
-  const requestId = ++externalAutocompleteRequest;
-  const list = input.closest(".catalog-search-field")?.querySelector("[data-book-autocomplete]");
-  if (!list) return;
-
-  list.hidden = false;
-  list.innerHTML = `<div class="autocomplete-status small muted">Buscando sugestões…</div>`;
-  input.setAttribute("aria-expanded", "true");
-
-  try {
-    const books = await endpoints.searchExternalBooks(query, 8);
-    if (requestId !== externalAutocompleteRequest || !input.isConnected || input.value.trim() !== query) return;
-
-    externalAutocompleteBooks = books;
-    if (!books.length) {
-      list.innerHTML = `<div class="autocomplete-status small muted">Nenhuma sugestão encontrada.</div>`;
-      return;
-    }
-
-    list.innerHTML = books.map((book, index) => `
-      <button class="autocomplete-book" type="button" role="option" data-book-autocomplete-index="${index}">
-        <span class="autocomplete-book-title">${escapeHtml(book.title)}</span>
-        <span class="autocomplete-book-meta">${escapeHtml(book.author)}${book.first_publish_year ? ` • ${escapeHtml(book.first_publish_year)}` : ""}</span>
-      </button>`).join("");
-  } catch {
-    if (requestId !== externalAutocompleteRequest || !input.isConnected) return;
-    list.innerHTML = `<div class="autocomplete-status small muted">Não foi possível carregar sugestões agora.</div>`;
-  }
-}
 
 
 function route() {
@@ -237,18 +187,7 @@ document.addEventListener("click", async (event) => {
     renderGroup();
     return;
   }
-  const autocompleteOption = event.target.closest("[data-book-autocomplete-index]");
-  if (autocompleteOption) {
-    const book = externalAutocompleteBooks[Number(autocompleteOption.dataset.bookAutocompleteIndex)];
-    const input = document.querySelector("[data-external-search-input]");
-    const form = input?.closest("form[data-form='external-search']");
-    if (book && input && form) {
-      input.value = book.title;
-      clearExternalAutocomplete(input);
-      form.requestSubmit();
-    }
-    return;
-  }
+  if (selectAutocompleteOption(event)) return;
 
   const nav = event.target.closest("[data-nav]");
   if (nav) {
@@ -403,30 +342,6 @@ document.addEventListener("click", async (event) => {
     } catch (error) { toast(error.message, "error"); }
     finally { if (button.isConnected) button.disabled = false; }
   }
-});
-
-
-document.addEventListener("input", (event) => {
-  const input = event.target.closest("[data-external-search-input]");
-  if (!input) return;
-
-  clearTimeout(externalAutocompleteTimer);
-  if (input.value.trim().length < 2) {
-    externalAutocompleteRequest += 1;
-    clearExternalAutocomplete(input);
-    return;
-  }
-
-  externalAutocompleteTimer = setTimeout(() => updateExternalAutocomplete(input), 350);
-});
-
-
-document.addEventListener("focusout", (event) => {
-  if (!event.target.matches("[data-external-search-input]")) return;
-  setTimeout(() => {
-    const active = document.activeElement;
-    if (!active?.closest?.("[data-book-autocomplete]")) clearExternalAutocomplete(event.target);
-  }, 120);
 });
 
 
@@ -592,6 +507,7 @@ document.addEventListener("submit", async (event) => {
 });
 
 
+bindExternalAutocomplete();
 window.addEventListener("hashchange", renderRoute);
 window.addEventListener("bookclub:auth-expired", () => {
   resetPrivateState();

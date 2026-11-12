@@ -25,14 +25,16 @@ A autenticação usa armazenamento de sessão do navegador. Assim, uma nova sess
 ```text
 frontend/
 ├─ index.html        página única
-├─ styles.css        estilos
+├─ styles.css        estilos e componentes básicos
+├─ editorial.css     refinamentos visuais e responsivos
 └─ js/
-   ├─ app.js         inicialização, navegação entre telas e eventos
+   ├─ app.js         inicialização, navegação e eventos principais
+   ├─ autocomplete.js  busca e sugestões de livros externos
    ├─ api.js         todas as chamadas HTTP
    ├─ draw.js        lógica do sorteio de livros
    ├─ state.js       estado compartilhado
    ├─ ui.js          componentes e helpers de interface
-   └─ views/         telas: auth, dashboard, group e profile
+   └─ views/         telas: auth, dashboard, explore, group e profile
 ```
 
 O frontend é servido como arquivos estáticos pelo próprio FastAPI, na mesma origem da API.

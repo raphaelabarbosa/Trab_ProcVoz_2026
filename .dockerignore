@@ -1,4 +1,5 @@
 .git
+.bookclub-qa
 .venv*
 venv
 __pycache__

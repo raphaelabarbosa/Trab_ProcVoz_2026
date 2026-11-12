@@ -5,6 +5,7 @@ __pycache__/
 venv/
 .pytest_cache/
 .coverage
+.bookclub-qa/
 database/*.db
 database/*.db-shm
 database/*.db-wal
