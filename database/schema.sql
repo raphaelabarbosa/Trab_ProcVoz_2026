@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS group_members (
     PRIMARY KEY (group_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS group_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES reading_groups(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    content TEXT NOT NULL CHECK(length(trim(content)) BETWEEN 1 AND 1000),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS reading_cycles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     group_id INTEGER NOT NULL REFERENCES reading_groups(id) ON DELETE CASCADE,
@@ -100,5 +108,6 @@ CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_book_themes_theme ON book_themes(theme_id, book_id);
 CREATE INDEX IF NOT EXISTS idx_user_read_books_book ON user_read_books(book_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members(user_id, group_id);
+CREATE INDEX IF NOT EXISTS idx_group_messages_recent ON group_messages(group_id, id);
 CREATE INDEX IF NOT EXISTS idx_cycles_group ON reading_cycles(group_id, cycle_key);
 

@@ -30,7 +30,7 @@ def fetch_public_read_books(username: str) -> list[dict]:
     profile_text = profile.text.lower()
     if "você precisa fazer login" in profile_text or "voce precisa fazer login" in profile_text:
         raise SkoobPublicProfileError(
-            "O Skoob exige login para consultar este perfil. Use a opção 3 com o token da sua sessão para importar a sua estante."
+            "O Skoob exige login para consultar este perfil. Use a importação com token da sua sessão."
         )
 
     patterns = (r'"user_id"\s*:\s*"?(\d+)', r"user_id\s*[:=]\s*['\"]?(\d+)", r"/usuario/(\d+)")

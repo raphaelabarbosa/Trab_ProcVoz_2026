@@ -8,6 +8,8 @@ export const state = {
   readBooks: [],
   currentGroup: null,
   groupTab: "overview",
+  groupMessages: [],
+  groupMessagesLoading: false,
   selectionPreview: null,
   drawnBook: null,
   drawnBookIds: new Set(),
@@ -32,6 +34,8 @@ export function resetPrivateState() {
   state.readBooks = [];
   state.currentGroup = null;
   state.groupTab = "overview";
+  state.groupMessages = [];
+  state.groupMessagesLoading = false;
   resetGroupSelection();
   state.profileFilterThemeId = "";
   state.catalogQuery = "";

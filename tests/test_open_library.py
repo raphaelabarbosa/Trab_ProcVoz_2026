@@ -78,4 +78,12 @@ def test_ignores_results_without_page_count():
 
 def test_maps_subjects_to_existing_themes():
     themes = infer_theme_names(["Science fiction", "Dystopian fiction", "Philosophy"])
-    assert themes == ["Ficção científica", "Filosofia"]
+    assert themes == ["Ficção científica", "Filosofia", "Distopia"]
+
+
+def test_uses_portuguese_edition_page_count_when_work_has_none():
+    result = normalize_search_doc({
+        "key": "/works/OL3W", "title": "Livro", "author_name": ["Autora"],
+        "editions": {"docs": [{"language": ["por"], "number_of_pages": 245}]},
+    })
+    assert result["page_count"] == 245

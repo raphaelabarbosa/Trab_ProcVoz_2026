@@ -244,8 +244,24 @@ p { line-height: 1.72; }
 .profile-stats strong { display: block; font-family: var(--font-editorial); font-size: 1.7rem; font-weight: 600; color: var(--ink); }
 .profile-grid { display: grid; grid-template-columns: minmax(250px,.8fr) minmax(0,1.2fr); gap: 24px; align-items: start; }
 .profile-form-card { margin: 0; }
-.profile-library .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.profile-library .history-book-card { min-width: 0; }
+.profile-grid > .profile-library { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.profile-library .grid { width: 100%; grid-template-columns: minmax(0, 1fr); }
+.profile-library .history-book-card { min-width: 0; gap: 20px; }
+.profile-library .history-book-card h3 { overflow-wrap: break-word; word-break: normal; line-height: 1.23; }
+.skoob-import { min-width: 0; }
+.skoob-session { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 14px; }
+.skoob-session summary { cursor: pointer; color: var(--brand); font-weight: 700; }
+.skoob-session .form { margin-top: 15px; }
+.club-chat { min-width: 0; }
+.chat-messages { display: flex; flex-direction: column; gap: 13px; max-height: 520px; min-height: 210px; overflow-y: auto; overscroll-behavior: contain; padding: 15px; background: #f9f2ee; border: 1px solid var(--border); border-radius: 13px; }
+.chat-message { max-width: 90%; align-self: flex-start; padding: 13px 17px; background: white; border: 1px solid var(--border); border-radius: 14px 14px 14px 4px; overflow-wrap: anywhere; }
+.chat-message-own { align-self: flex-end; background: #f1ded8; border-color: #e9cfc6; border-radius: 14px 14px 4px 14px; }
+.chat-message-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: .8rem; }
+.chat-message-meta time { color: var(--muted); font-size: .74rem; }
+.chat-message p { margin: 7px 0 0; white-space: pre-wrap; }
+.chat-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px 14px; margin-top: 16px; }
+.chat-form label { grid-column: 1/-1; font-weight: 700; }
+.chat-form .textarea { width: 100%; resize: vertical; }
 .reading-timeline { position: relative; }
 .reading-timeline::before { content: ""; position: absolute; width: 1px; top: 20px; bottom: 20px; left: 0; background: #d8c4b3; }
 .reading-timeline .history-book-card { position: relative; }
@@ -657,4 +673,9 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.4rem); }
   .book-catalog { grid-template-columns: 1fr; }
   .book-catalog .catalog-book { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 14px; }
   .book-catalog .book-cover-frame { width: 90px; margin-bottom: 0; }
+}
+
+@media (max-width: 620px) {
+  .chat-form { grid-template-columns: 1fr; }
+  .chat-message { max-width: 100%; }
 }

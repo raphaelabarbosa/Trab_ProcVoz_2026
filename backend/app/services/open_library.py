@@ -14,11 +14,9 @@ THEME_KEYWORDS: dict[str, tuple[str, ...]] = {
         "science fiction",
         "ficção científica",
         "ficcao cientifica",
-        "dystopia",
-        "dystopian",
         "space opera",
     ),
-    "Mistério": ("mystery", "detective", "crime fiction", "thriller", "mistério", "misterio"),
+    "Mistério": ("mystery", "mistério", "misterio"),
     "Romance": ("romance", "love stories", "romantic"),
     "Clássicos": ("classic", "classics", "literary classics"),
     "História": ("history", "historical", "história", "historia"),
@@ -26,6 +24,26 @@ THEME_KEYWORDS: dict[str, tuple[str, ...]] = {
     "Terror": ("horror", "gothic", "terror"),
     "Aventura": ("adventure", "adventures", "aventura"),
     "Filosofia": ("philosophy", "philosophical", "filosofia"),
+    "Suspense": ("suspense", "thriller", "psychological thriller"),
+    "Drama": ("drama", "domestic fiction"),
+    "Poesia": ("poetry", "poems", "poesia"),
+    "Contos": ("short stories", "short fiction", "contos"),
+    "Crônica": ("chronicles", "crônicas", "cronicas"),
+    "Literatura infantil": ("children's literature", "juvenile fiction", "picture books", "literatura infantil"),
+    "Literatura juvenil": ("young adult fiction", "young adult literature", "literatura juvenil"),
+    "Ficção histórica": ("historical fiction", "historical novel", "ficção histórica"),
+    "Distopia": ("dystopia", "dystopian", "distopia"),
+    "Humor": ("humor", "humour", "comedy", "satire"),
+    "Ficção policial": ("detective fiction", "police procedural", "crime fiction", "ficção policial"),
+    "Literatura contemporânea": ("contemporary fiction", "literary fiction", "literatura contemporânea"),
+    "Autoajuda": ("self-help", "self help", "autoajuda"),
+    "Ensaios": ("essays", "ensaios"),
+    "Quadrinhos": ("comics", "graphic novels", "manga", "histórias em quadrinhos"),
+    "Religião": ("religion", "religious", "religião"),
+    "Ciências": ("popular science", "natural sciences", "ciências"),
+    "Fantasia urbana": ("urban fantasy", "fantasia urbana"),
+    "Realismo mágico": ("magical realism", "realismo mágico"),
+    "Literatura brasileira": ("brazilian literature", "literatura brasileira"),
 }
 
 
@@ -57,7 +75,7 @@ def normalize_search_doc(doc: dict) -> dict | None:
     portuguese_edition = _preferred_portuguese_edition(doc)
     title = str((portuguese_edition or {}).get("title") or doc.get("title") or "").strip()
     authors = [str(author).strip() for author in doc.get("author_name") or [] if str(author).strip()]
-    page_count = doc.get("number_of_pages_median")
+    page_count = doc.get("number_of_pages_median") or (portuguese_edition or {}).get("number_of_pages")
 
     if not key.startswith("/works/") or not title or not authors:
         return None
@@ -101,7 +119,8 @@ def search_open_library(query: str, limit: int = 18) -> list[dict]:
         "limit": requested,
         "fields": (
             "key,title,author_name,isbn,cover_i,number_of_pages_median,subject,first_publish_year,"
-            "editions,editions.key,editions.title,editions.language,editions.isbn,editions.cover_i"
+            "editions,editions.key,editions.title,editions.language,editions.isbn,editions.cover_i,"
+            "editions.number_of_pages"
         ),
     }
     with httpx.Client(timeout=8.0, headers={"User-Agent": USER_AGENT}) as client:

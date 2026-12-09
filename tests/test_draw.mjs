@@ -106,7 +106,9 @@ test("profile owns book exploration and no longer offers the local-catalog selec
   });
   assert.match(html, /Explorar livros/);
   assert.match(html, /data-form="external-search"/);
-  assert.doesNotMatch(html, /Marcar livro como lido|Lista copiada|import-read-list|Skoob|import-skoob/);
+  assert.match(html, /data-form="import-skoob-public"/);
+  assert.match(html, /data-form="import-skoob-session"/);
+  assert.doesNotMatch(html, /Marcar livro como lido|Lista copiada|import-read-list/);
 });
 
 test("account registration asks for preferences but not read books", () => {

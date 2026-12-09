@@ -4,13 +4,67 @@ import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toa
 import { drawBook } from "./draw.js?v=20261029.1";
 import { authView } from "./views/auth.js?v=20261111.1";
 import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261111.1";
-import { administrationModal, groupView } from "./views/group.js?v=20261111.2";
+import { administrationModal, chatMessagesView, groupView } from "./views/group.js?v=20261209.1";
 import { bookDetailModal, exploreView } from "./views/explore.js?v=20261111.2";
 import { profileView } from "./views/profile.js?v=20261111.3";
 import { bindExternalAutocomplete, selectAutocompleteOption } from "./autocomplete.js?v=20261111.2";
 
 
 const app = document.querySelector("#app");
+let chatRefreshTimer = null;
+let chatLoading = false;
+let chatGeneration = 0;
+
+function stopChatRefresh() {
+  clearInterval(chatRefreshTimer);
+  chatRefreshTimer = null;
+  chatGeneration += 1;
+  chatLoading = false;
+}
+
+function paintChatMessages() {
+  const list = document.querySelector("[data-chat-messages]");
+  if (!list) return;
+  const followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+  list.innerHTML = chatMessagesView(state.groupMessages, state.user.id, state.groupMessagesLoading);
+  if (followLatest) list.scrollTop = list.scrollHeight;
+}
+
+async function loadChatMessages(groupId) {
+  if (chatLoading) return;
+  chatLoading = true;
+  const generation = chatGeneration;
+  try {
+    let afterId = state.groupMessages.at(-1)?.id || 0;
+    let changed = false;
+    let incoming;
+    do {
+      incoming = await endpoints.groupMessages(groupId, afterId);
+      if (generation !== chatGeneration || route().name !== "group" || route().id !== groupId || state.groupTab !== "chat") return;
+      if (incoming.length) {
+        const messages = new Map(state.groupMessages.map((message) => [message.id, message]));
+        incoming.forEach((message) => messages.set(message.id, message));
+        state.groupMessages = [...messages.values()].sort((a, b) => a.id - b.id).slice(-100);
+        afterId = incoming.at(-1).id;
+        changed = true;
+      }
+    } while (incoming.length === 100);
+    const wasLoading = state.groupMessagesLoading;
+    state.groupMessagesLoading = false;
+    if (changed || wasLoading) paintChatMessages();
+    const status = document.querySelector("[data-chat-status]");
+    if (status) status.textContent = "";
+  } catch (error) {
+    if (generation === chatGeneration && state.groupTab === "chat") {
+      state.groupMessagesLoading = false;
+      paintChatMessages();
+      const status = document.querySelector("[data-chat-status]");
+      if (status) status.textContent = `Não foi possível atualizar a conversa. ${error.message}`;
+    }
+  } finally {
+    if (generation === chatGeneration) chatLoading = false;
+  }
+}
 
 
 function route() {
@@ -69,7 +123,7 @@ function renderGroup() {
   app.innerHTML = shell({
     user: state.user,
     active: "groups",
-    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview, drawnBook: state.drawnBook, activeTab: state.groupTab }),
+    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview, drawnBook: state.drawnBook, activeTab: state.groupTab, messages: state.groupMessages, messagesLoading: state.groupMessagesLoading }),
   });
 }
 
@@ -81,7 +135,17 @@ function showUpdatedGroup(group) {
 
 function activateGroupTab(tabId, restoreFocus = false) {
   if (!state.currentGroup) return;
+  if (state.groupTab !== tabId) stopChatRefresh();
   state.groupTab = tabId;
+  if (tabId === "chat" && !chatRefreshTimer) {
+    state.groupMessages = [];
+    state.groupMessagesLoading = true;
+    const groupId = state.currentGroup.id;
+    chatRefreshTimer = setInterval(() => {
+      if (document.visibilityState === "visible") loadChatMessages(groupId);
+    }, 6000);
+    loadChatMessages(groupId);
+  }
   renderGroup();
   if (restoreFocus) document.querySelector(`#club-tab-${tabId}`)?.focus();
 }
@@ -115,6 +179,7 @@ function renderExternalResults() {
 
 
 async function renderRoute() {
+  stopChatRefresh();
   if (!state.user) {
     renderAuth();
     return;
@@ -154,6 +219,7 @@ async function renderRoute() {
     if (current.name === "group") {
       app.innerHTML = shell({ user: state.user, active: "groups", content: loading() });
       state.groupTab = "overview";
+      state.groupMessages = [];
       showUpdatedGroup(await endpoints.group(current.id));
     }
   } catch (error) {
@@ -294,6 +360,7 @@ document.addEventListener("click", async (event) => {
     state.authMode = state.authMode === "login" ? "register" : "login";
     renderAuth();
   } else if (action === "logout") {
+    stopChatRefresh();
     try {
       if (session.token) await endpoints.logout();
     } catch {
@@ -473,6 +540,22 @@ document.addEventListener("submit", async (event) => {
         else toast("Progresso atualizado.");
         break;
       }
+      case "chat-message": {
+        const groupId = state.currentGroup?.id;
+        const content = String(data.get("content") || "").trim();
+        if (!groupId || !content || state.groupTab !== "chat") break;
+        const message = await endpoints.postGroupMessage(groupId, content);
+        if (route().name === "group" && route().id === groupId && state.groupTab === "chat") {
+          if (!state.groupMessages.some((item) => item.id === message.id)) state.groupMessages.push(message);
+          state.groupMessages.sort((a, b) => a.id - b.id);
+          state.groupMessages = state.groupMessages.slice(-100);
+          state.groupMessagesLoading = false;
+          form.reset();
+          paintChatMessages();
+          form.querySelector("textarea")?.focus();
+        }
+        break;
+      }
       case "profile": {
         state.user = await endpoints.updateProfile({
           name: data.get("name"),
@@ -497,6 +580,16 @@ document.addEventListener("submit", async (event) => {
         if (!state.externalBooks.length) toast("Nenhum livro com páginas válidas foi encontrado.", "error");
         break;
       }
+      case "import-skoob-public":
+      case "import-skoob-session": {
+        const result = form.dataset.form === "import-skoob-public"
+          ? await endpoints.importSkoobPublic(String(data.get("username") || "").trim())
+          : await endpoints.importSkoobSession(String(data.get("token") || "").trim());
+        [state.books, state.readBooks] = await Promise.all([endpoints.books(), endpoints.readBooks()]);
+        renderProfile();
+        toast(`${result.marked_read || 0} livro(s) importado(s) do Skoob. ${result.found || 0} encontrado(s).`);
+        break;
+      }
       case "catalog-search": {
         state.catalogQuery = String(data.get("search") || "").trim();
         state.catalogThemeId = String(data.get("theme_id") || "");
@@ -514,8 +607,14 @@ document.addEventListener("submit", async (event) => {
 
 
 bindExternalAutocomplete();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.groupTab === "chat" && state.currentGroup && route().name === "group") {
+    loadChatMessages(state.currentGroup.id);
+  }
+});
 window.addEventListener("hashchange", renderRoute);
 window.addEventListener("bookclub:auth-expired", () => {
+  stopChatRefresh();
   resetPrivateState();
   renderAuth();
   toast("Sua sessão expirou. Entre novamente.", "error");

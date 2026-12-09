@@ -4,11 +4,11 @@ import secrets
 import sqlite3
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import get_db
 from ..deps import current_user
-from ..schemas import CycleSelectInput, GroupCreateInput, GroupJoinInput, ProgressInput
+from ..schemas import CycleSelectInput, GroupCreateInput, GroupJoinInput, GroupMessageInput, ProgressInput
 from ..services.selection import choose_book, preview_selection
 from .group_helpers import (
     _current_cycle, _cycle_can_advance, _cycle_payload, _group_detail,
@@ -130,6 +130,53 @@ def group_detail(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     return _group_detail(conn, group_id, user["id"])
+
+
+@router.get("/{group_id}/messages")
+def group_messages(
+    group_id: int,
+    after_id: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100),
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[dict]:
+    _require_member(conn, group_id, user["id"])
+    if after_id:
+        rows = conn.execute("""
+            SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at
+            FROM group_messages m JOIN users u ON u.id=m.user_id
+            WHERE m.group_id=? AND m.id>? ORDER BY m.id ASC LIMIT ?
+        """, (group_id, after_id, limit)).fetchall()
+    else:
+        rows = conn.execute("""
+            SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at
+            FROM group_messages m JOIN users u ON u.id=m.user_id
+            WHERE m.group_id=? ORDER BY m.id DESC LIMIT ?
+        """, (group_id, limit)).fetchall()[::-1]
+    return [dict(row) for row in rows]
+
+
+@router.post("/{group_id}/messages", status_code=status.HTTP_201_CREATED)
+def post_group_message(
+    group_id: int,
+    payload: GroupMessageInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    _require_member(conn, group_id, user["id"])
+    content = payload.content.strip()
+    if not content:
+        raise HTTPException(status_code=422, detail="Escreva uma mensagem antes de enviar.")
+    cursor = conn.execute(
+        "INSERT INTO group_messages(group_id, user_id, content) VALUES (?, ?, ?)",
+        (group_id, user["id"], content),
+    )
+    conn.commit()
+    row = conn.execute("""
+        SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at
+        FROM group_messages m JOIN users u ON u.id=m.user_id WHERE m.id=?
+    """, (cursor.lastrowid,)).fetchone()
+    return dict(row)
 
 
 @router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)

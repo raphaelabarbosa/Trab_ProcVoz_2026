@@ -42,6 +42,10 @@ class GroupJoinInput(BaseModel):
     invite_code: str | None = Field(default=None, max_length=64)
 
 
+class GroupMessageInput(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
+
+
 class CycleSelectInput(BaseModel):
     cycle_key: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}(?:-\d+)?$")
     book_id: int | None = Field(default=None, gt=0)

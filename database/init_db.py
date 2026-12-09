@@ -59,6 +59,15 @@ def migrate(conn: sqlite3.Connection) -> None:
     if cycle_columns and "closed_at" not in cycle_columns:
         conn.execute("ALTER TABLE reading_cycles ADD COLUMN closed_at TEXT")
 
+    conn.execute("""CREATE TABLE IF NOT EXISTS group_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_id INTEGER NOT NULL REFERENCES reading_groups(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        content TEXT NOT NULL CHECK(length(trim(content)) BETWEEN 1 AND 1000),
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_group_messages_recent ON group_messages(group_id, id)")
+
 
 def initialize(reset: bool = False) -> None:
     if reset and DB_PATH.exists():
