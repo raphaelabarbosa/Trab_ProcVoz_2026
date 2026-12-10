@@ -168,3 +168,79 @@ def test_uses_local_books_when_open_library_is_unavailable(monkeypatch: pytest.M
 
     assert [book["id"] for book in preview.candidates] == [local_book]
 
+
+def test_fixed_themes_include_any_selected_theme_without_duplicate_books():
+    conn = db()
+    group_id, _, member_id = prepare_group(conn)
+    first_theme = conn.execute("SELECT id FROM themes").fetchone()[0]
+    second_theme = conn.execute("INSERT INTO themes(name) VALUES ('Mistério')").lastrowid
+    other_theme = conn.execute("INSERT INTO themes(name) VALUES ('Poesia')").lastrowid
+    conn.executemany("INSERT INTO group_fixed_themes(group_id,theme_id) VALUES (?,?)", [(group_id, first_theme), (group_id, second_theme)])
+    shared = add_book(conn, first_theme, "Ambos")
+    conn.execute("INSERT INTO book_themes(book_id,theme_id) VALUES (?,?)", (shared, second_theme))
+    read = add_book(conn, second_theme, "Já lido")
+    other = add_book(conn, other_theme, "Outro")
+    conn.execute("INSERT INTO user_read_books(user_id,book_id) VALUES (?,?)", (member_id, read))
+
+    preview = preview_selection(conn, group_id)
+
+    assert {theme["id"] for theme in preview.themes} == {first_theme, second_theme}
+    assert preview.theme is None
+    assert preview.eligible_total == 2
+    assert [book["id"] for book in preview.candidates] == [shared]
+    assert other not in {book["id"] for book in preview.candidates}
+    conn.execute("INSERT INTO user_read_books(user_id,book_id) VALUES (?,?)", (member_id, shared))
+    reread = preview_selection(conn, group_id)
+    assert reread.reread_required is True
+    assert {book["id"] for book in reread.candidates} == {shared, read}
+
+
+def test_fixed_themes_search_each_catalog_and_continue_after_failure(monkeypatch: pytest.MonkeyPatch):
+    conn = db()
+    group_id, _, _ = prepare_group(conn)
+    second_theme = conn.execute("INSERT INTO themes(name) VALUES ('Mistério')").lastrowid
+    conn.execute("INSERT INTO group_fixed_themes(group_id,theme_id) VALUES (?,?)", (group_id, second_theme))
+    queries = []
+
+    def search(query, limit):
+        queries.append(query)
+        if query == "Fantasia":
+            raise httpx.ConnectError("offline")
+        return [{"external_id": "OL9W", "title": "Mistério novo", "author": "Autor", "page_count": 123, "isbn": None, "cover_url": None, "theme_names": []}]
+
+    monkeypatch.setattr("backend.app.services.selection.search_open_library", search)
+    preview = preview_selection(conn, group_id)
+    assert sorted(queries) == ["Fantasia", "Mistério"]
+    assert [book["title"] for book in preview.candidates] == ["Mistério novo"]
+    assert conn.execute("SELECT 1 FROM book_themes WHERE theme_id=?", (second_theme,)).fetchone()
+
+
+def test_confirmation_revalidates_eligibility_after_fixed_theme_change():
+    conn = db()
+    group_id, host_id, _ = prepare_group(conn)
+    first_theme = conn.execute("SELECT id FROM themes").fetchone()[0]
+    second_theme = conn.execute("INSERT INTO themes(name) VALUES ('Mistério')").lastrowid
+    old_book = add_book(conn, first_theme, "Fantasia")
+    new_book = add_book(conn, second_theme, "Mistério")
+    host = conn.execute("SELECT * FROM users WHERE id=?", (host_id,)).fetchone()
+    conn.execute("UPDATE reading_groups SET fixed_theme_id=? WHERE id=?", (second_theme, group_id))
+    conn.commit()
+    with pytest.raises(HTTPException) as exc:
+        select_cycle(group_id, CycleSelectInput(cycle_key="2099-01", book_id=old_book), user=host, conn=conn)
+    assert exc.value.status_code == 422
+    cycle = select_cycle(group_id, CycleSelectInput(cycle_key="2099-01", book_id=new_book), user=host, conn=conn)
+    assert cycle["book"]["id"] == new_book
+
+
+def test_multiple_fixed_themes_are_preserved_in_cycle_reason():
+    conn = db()
+    group_id, host_id, _ = prepare_group(conn)
+    second_theme = conn.execute("INSERT INTO themes(name) VALUES ('Mistério')").lastrowid
+    conn.execute("INSERT INTO group_fixed_themes(group_id,theme_id) VALUES (?,?)", (group_id, second_theme))
+    book_id = add_book(conn, second_theme, "Mistério")
+    host = conn.execute("SELECT * FROM users WHERE id=?", (host_id,)).fetchone()
+    cycle = select_cycle(group_id, CycleSelectInput(cycle_key="2099-01", book_id=book_id), user=host, conn=conn)
+    assert cycle["book"]["id"] == book_id
+    assert cycle["theme"] is None
+    assert "Fantasia, Mistério" in cycle["selection_reason"]
+

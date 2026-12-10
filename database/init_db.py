@@ -50,14 +50,28 @@ def seed_demo_data(conn: sqlite3.Connection) -> None:
         ("Clube Página Aberta", "Um clube de demonstração para testar os fluxos do projeto.", ana_id, invite),
     )
     group_id = conn.execute("SELECT id FROM reading_groups WHERE invite_code=?", (invite,)).fetchone()[0]
-    conn.execute("INSERT OR IGNORE INTO group_members VALUES (?, ?, 'host', CURRENT_TIMESTAMP)", (group_id, ana_id))
-    conn.execute("INSERT OR IGNORE INTO group_members VALUES (?, ?, 'member', CURRENT_TIMESTAMP)", (group_id, bruno_id))
+    conn.execute("INSERT OR IGNORE INTO group_members(group_id, user_id, role) VALUES (?, ?, 'host')", (group_id, ana_id))
+    conn.execute("INSERT OR IGNORE INTO group_members(group_id, user_id, role) VALUES (?, ?, 'member')", (group_id, bruno_id))
 
 
 def migrate(conn: sqlite3.Connection) -> None:
     cycle_columns = {row[1] for row in conn.execute("PRAGMA table_info(reading_cycles)").fetchall()}
     if cycle_columns and "closed_at" not in cycle_columns:
         conn.execute("ALTER TABLE reading_cycles ADD COLUMN closed_at TEXT")
+
+    progress_columns = {row[1] for row in conn.execute("PRAGMA table_info(reading_progress)").fetchall()}
+    if progress_columns and "completed_at" not in progress_columns:
+        conn.execute("ALTER TABLE reading_progress ADD COLUMN completed_at TEXT")
+        conn.execute("""UPDATE reading_progress SET completed_at=updated_at
+                        WHERE current_page >= (SELECT b.page_count FROM reading_cycles c
+                          JOIN books b ON b.id=c.selected_book_id WHERE c.id=reading_progress.cycle_id)""")
+
+    group_columns = {row[1] for row in conn.execute("PRAGMA table_info(reading_groups)").fetchall()}
+    if group_columns and "chat_enabled" not in group_columns:
+        conn.execute("ALTER TABLE reading_groups ADD COLUMN chat_enabled INTEGER NOT NULL DEFAULT 1 CHECK(chat_enabled IN (0, 1))")
+    member_columns = {row[1] for row in conn.execute("PRAGMA table_info(group_members)").fetchall()}
+    if member_columns and "chat_muted" not in member_columns:
+        conn.execute("ALTER TABLE group_members ADD COLUMN chat_muted INTEGER NOT NULL DEFAULT 0 CHECK(chat_muted IN (0, 1))")
 
     conn.execute("""CREATE TABLE IF NOT EXISTS group_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,6 +81,23 @@ def migrate(conn: sqlite3.Connection) -> None:
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_group_messages_recent ON group_messages(group_id, id)")
+    # Keep the new tables identical for fresh databases and existing installations.
+    schema = (ROOT / "schema.sql").read_text(encoding="utf-8")
+    for statement in schema.split(";"):
+        if statement.strip().startswith((
+            "CREATE TABLE IF NOT EXISTS group_fixed_themes",
+            "CREATE TABLE IF NOT EXISTS group_poll",
+            "CREATE TABLE IF NOT EXISTS group_event",
+            "CREATE TABLE IF NOT EXISTS cycle_reviews",
+            "CREATE INDEX IF NOT EXISTS idx_group_poll",
+            "CREATE INDEX IF NOT EXISTS idx_group_event",
+            "CREATE INDEX IF NOT EXISTS idx_cycle_reviews",
+        )):
+            conn.execute(statement)
+    if {"id", "theme_mode", "fixed_theme_id"} <= group_columns:
+        conn.execute("""INSERT OR IGNORE INTO group_fixed_themes(group_id, theme_id)
+                        SELECT id, fixed_theme_id FROM reading_groups
+                        WHERE theme_mode='fixed' AND fixed_theme_id IS NOT NULL""")
 
 
 def initialize(reset: bool = False) -> None:

@@ -8,10 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import get_db
 from ..deps import current_user
-from ..schemas import CycleSelectInput, GroupCreateInput, GroupJoinInput, GroupMessageInput, ProgressInput
-from ..services.selection import choose_book, preview_selection
+from ..schemas import (
+    CycleReviewInput, CycleSelectInput, GroupChatSettingsInput, GroupCreateInput, GroupEventInput, GroupFixedThemesInput,
+    GroupEventResponseInput, GroupJoinInput, GroupMemberMuteInput, GroupMessageInput,
+    GroupPollInput, GroupPollVoteInput, ProgressInput,
+)
+from ..services.selection import choose_book, fixed_themes, preview_selection
 from .group_helpers import (
-    _current_cycle, _cycle_can_advance, _cycle_payload, _group_detail,
+    _current_cycle, _cycle_can_advance, _cycle_has_ended, _cycle_payload, _group_detail,
     _membership, _require_group_host, _require_host, _require_member,
 )
 
@@ -40,7 +44,18 @@ def list_groups(
         """,
         (user["id"],),
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [
+        {**dict(row), "fixed_themes": fixed_themes(conn, row["id"]) if row["theme_mode"] == "fixed" else []}
+        for row in rows
+    ]
+
+
+def _validate_fixed_themes(conn: sqlite3.Connection, theme_ids: list[int]) -> None:
+    if not theme_ids or len(set(theme_ids)) != len(theme_ids):
+        raise HTTPException(status_code=422, detail="Escolha pelo menos um tema válido, sem repetições.")
+    valid_ids = {row["id"] for row in conn.execute("SELECT id FROM themes")}
+    if not set(theme_ids) <= valid_ids:
+        raise HTTPException(status_code=422, detail="Escolha apenas temas válidos para o clube.")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -49,34 +64,38 @@ def create_group(
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
+    theme_ids = []
     if payload.theme_mode == "fixed":
-        if not payload.fixed_theme_id or not conn.execute("SELECT 1 FROM themes WHERE id=?", (payload.fixed_theme_id,)).fetchone():
-            raise HTTPException(status_code=422, detail="Escolha um tema válido para o clube de tema fixo.")
-    else:
-        payload.fixed_theme_id = None
-
-    invite_code = secrets.token_hex(8).upper()
-    cur = conn.execute(
-        """
-        INSERT INTO reading_groups(name, description, host_user_id, visibility, theme_mode, fixed_theme_id, invite_code)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            payload.name.strip(),
-            payload.description.strip(),
-            user["id"],
-            payload.visibility,
-            payload.theme_mode,
-            payload.fixed_theme_id,
-            invite_code,
-        ),
-    )
-    group_id = cur.lastrowid
-    conn.execute(
-        "INSERT INTO group_members(group_id, user_id, role) VALUES (?, ?, 'host')",
-        (group_id, user["id"]),
-    )
-    conn.commit()
+        if payload.fixed_theme_ids is not None and payload.fixed_theme_id is not None:
+            raise HTTPException(status_code=422, detail="Informe uma única forma de selecionar os temas.")
+        theme_ids = payload.fixed_theme_ids if payload.fixed_theme_ids is not None else (
+            [payload.fixed_theme_id] if payload.fixed_theme_id is not None else []
+        )
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        if payload.theme_mode == "fixed":
+            _validate_fixed_themes(conn, theme_ids)
+        invite_code = secrets.token_hex(8).upper()
+        cur = conn.execute(
+            """
+            INSERT INTO reading_groups(name, description, host_user_id, visibility, theme_mode, fixed_theme_id, invite_code)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload.name.strip(), payload.description.strip(), user["id"], payload.visibility,
+                payload.theme_mode, theme_ids[0] if theme_ids else None, invite_code,
+            ),
+        )
+        group_id = cur.lastrowid
+        conn.executemany(
+            "INSERT INTO group_fixed_themes(group_id, theme_id) VALUES (?, ?)",
+            [(group_id, theme_id) for theme_id in theme_ids],
+        )
+        conn.execute(
+            "INSERT INTO group_members(group_id, user_id, role) VALUES (?, ?, 'host')",
+            (group_id, user["id"]),
+        )
     return _group_detail(conn, group_id, user["id"])
 
 
@@ -132,6 +151,29 @@ def group_detail(
     return _group_detail(conn, group_id, user["id"])
 
 
+@router.put("/{group_id}/fixed-themes")
+def update_fixed_themes(
+    group_id: int,
+    payload: GroupFixedThemesInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        group = _require_group_host(conn, group_id, user["id"])
+        if group["theme_mode"] != "fixed":
+            raise HTTPException(status_code=409, detail="Este clube não usa temas fixos.")
+        _validate_fixed_themes(conn, payload.fixed_theme_ids)
+        conn.execute("UPDATE reading_groups SET fixed_theme_id=? WHERE id=?", (payload.fixed_theme_ids[0], group_id))
+        conn.execute("DELETE FROM group_fixed_themes WHERE group_id=?", (group_id,))
+        conn.executemany(
+            "INSERT INTO group_fixed_themes(group_id, theme_id) VALUES (?, ?)",
+            [(group_id, theme_id) for theme_id in payload.fixed_theme_ids],
+        )
+        return _group_detail(conn, group_id, user["id"])
+
+
 @router.get("/{group_id}/messages")
 def group_messages(
     group_id: int,
@@ -143,14 +185,16 @@ def group_messages(
     _require_member(conn, group_id, user["id"])
     if after_id:
         rows = conn.execute("""
-            SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at
+            SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at, p.id AS poll_id
             FROM group_messages m JOIN users u ON u.id=m.user_id
+            LEFT JOIN group_polls p ON p.message_id=m.id
             WHERE m.group_id=? AND m.id>? ORDER BY m.id ASC LIMIT ?
         """, (group_id, after_id, limit)).fetchall()
     else:
         rows = conn.execute("""
-            SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at
+            SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at, p.id AS poll_id
             FROM group_messages m JOIN users u ON u.id=m.user_id
+            LEFT JOIN group_polls p ON p.message_id=m.id
             WHERE m.group_id=? ORDER BY m.id DESC LIMIT ?
         """, (group_id, limit)).fetchall()[::-1]
     return [dict(row) for row in rows]
@@ -163,20 +207,218 @@ def post_group_message(
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
-    _require_member(conn, group_id, user["id"])
-    content = payload.content.strip()
-    if not content:
-        raise HTTPException(status_code=422, detail="Escreva uma mensagem antes de enviar.")
-    cursor = conn.execute(
-        "INSERT INTO group_messages(group_id, user_id, content) VALUES (?, ?, ?)",
-        (group_id, user["id"], content),
-    )
-    conn.commit()
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        member = _require_member(conn, group_id, user["id"])
+        content = payload.content.strip()
+        if not content:
+            raise HTTPException(status_code=422, detail="Escreva uma mensagem antes de enviar.")
+        group = conn.execute("SELECT chat_enabled FROM reading_groups WHERE id=?", (group_id,)).fetchone()
+        if not group["chat_enabled"] and member["role"] != "host":
+            raise HTTPException(status_code=403, detail="O chat está desativado. Apenas o organizador pode enviar mensagens.")
+        if member["chat_muted"]:
+            raise HTTPException(status_code=403, detail="Você foi silenciado pelo organizador.")
+        cursor = conn.execute(
+            "INSERT INTO group_messages(group_id, user_id, content) VALUES (?, ?, ?)",
+            (group_id, user["id"], content),
+        )
     row = conn.execute("""
         SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at
         FROM group_messages m JOIN users u ON u.id=m.user_id WHERE m.id=?
     """, (cursor.lastrowid,)).fetchone()
     return dict(row)
+
+
+def _poll_payload(conn: sqlite3.Connection, poll: sqlite3.Row, user_id: int) -> dict:
+    options = []
+    for option in conn.execute(
+        "SELECT id, text FROM group_poll_options WHERE poll_id=? ORDER BY id", (poll["id"],)
+    ).fetchall():
+        voters = conn.execute(
+            """SELECT u.id, u.name FROM group_poll_votes v JOIN users u ON u.id=v.user_id
+               WHERE v.option_id=? ORDER BY u.name, u.id""", (option["id"],)
+        ).fetchall()
+        options.append({
+            "id": option["id"], "text": option["text"],
+            "voters": [dict(voter) for voter in voters],
+            "selected": any(voter["id"] == user_id for voter in voters),
+        })
+    return {"id": poll["id"], "message_id": poll["message_id"], "multiple": bool(poll["multiple"]), "options": options}
+
+
+@router.get("/{group_id}/polls")
+def group_polls(
+    group_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[dict]:
+    _require_member(conn, group_id, user["id"])
+    polls = conn.execute(
+        "SELECT * FROM group_polls WHERE group_id=? ORDER BY id DESC LIMIT 100", (group_id,)
+    ).fetchall()
+    return [_poll_payload(conn, poll, user["id"]) for poll in polls]
+
+
+@router.post("/{group_id}/polls", status_code=status.HTTP_201_CREATED)
+def create_group_poll(
+    group_id: int,
+    payload: GroupPollInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_group_host(conn, group_id, user["id"])
+        message_id = conn.execute(
+            "INSERT INTO group_messages(group_id, user_id, content) VALUES (?, ?, ?)",
+            (group_id, user["id"], payload.question),
+        ).lastrowid
+        poll_id = conn.execute(
+            "INSERT INTO group_polls(group_id, message_id, multiple) VALUES (?, ?, ?)",
+            (group_id, message_id, int(payload.multiple)),
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO group_poll_options(poll_id, text) VALUES (?, ?)",
+            [(poll_id, option) for option in payload.options],
+        )
+        poll = conn.execute("SELECT * FROM group_polls WHERE id=?", (poll_id,)).fetchone()
+        return _poll_payload(conn, poll, user["id"])
+
+
+@router.put("/{group_id}/polls/{poll_id}/vote")
+def vote_group_poll(
+    group_id: int,
+    poll_id: int,
+    payload: GroupPollVoteInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_member(conn, group_id, user["id"])
+        poll = conn.execute("SELECT * FROM group_polls WHERE id=? AND group_id=?", (poll_id, group_id)).fetchone()
+        if not poll:
+            raise HTTPException(status_code=404, detail="Enquete não encontrada neste clube.")
+        selected = set(payload.option_ids)
+        if len(selected) != len(payload.option_ids) or (not poll["multiple"] and len(selected) > 1):
+            raise HTTPException(status_code=422, detail="Seleção de opções inválida.")
+        valid = {row["id"] for row in conn.execute("SELECT id FROM group_poll_options WHERE poll_id=?", (poll_id,))}
+        if not selected <= valid:
+            raise HTTPException(status_code=422, detail="Opção não pertence a esta enquete.")
+        conn.execute("DELETE FROM group_poll_votes WHERE poll_id=? AND user_id=?", (poll_id, user["id"]))
+        conn.executemany(
+            "INSERT INTO group_poll_votes(poll_id, option_id, group_id, user_id) VALUES (?, ?, ?, ?)",
+            [(poll_id, option_id, group_id, user["id"]) for option_id in selected],
+        )
+        return _poll_payload(conn, poll, user["id"])
+
+
+def _event_payload(conn: sqlite3.Connection, event: sqlite3.Row, user_id: int) -> dict:
+    responses = {"going": [], "not_going": [], "maybe": []}
+    mine = None
+    for row in conn.execute(
+        """SELECT r.response, u.id, u.name FROM group_event_responses r JOIN users u ON u.id=r.user_id
+           WHERE r.event_id=? ORDER BY u.name, u.id""", (event["id"],)
+    ):
+        responses[row["response"]].append({"id": row["id"], "name": row["name"]})
+        if row["id"] == user_id:
+            mine = row["response"]
+    return {
+        "id": event["id"], "title": event["title"], "description": event["description"],
+        "starts_at": event["starts_at"], "my_response": mine, "responses": responses,
+    }
+
+
+@router.get("/{group_id}/events")
+def group_events(
+    group_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[dict]:
+    _require_member(conn, group_id, user["id"])
+    rows = conn.execute("SELECT * FROM group_events WHERE group_id=? ORDER BY starts_at, id", (group_id,)).fetchall()
+    return [_event_payload(conn, event, user["id"]) for event in rows]
+
+
+@router.post("/{group_id}/events", status_code=status.HTTP_201_CREATED)
+def create_group_event(
+    group_id: int,
+    payload: GroupEventInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_group_host(conn, group_id, user["id"])
+        event_id = conn.execute(
+            "INSERT INTO group_events(group_id, title, description, starts_at) VALUES (?, ?, ?, ?)",
+            (group_id, payload.title, payload.description, payload.starts_at.isoformat(timespec="minutes")),
+        ).lastrowid
+        event = conn.execute("SELECT * FROM group_events WHERE id=?", (event_id,)).fetchone()
+        return _event_payload(conn, event, user["id"])
+
+
+@router.put("/{group_id}/events/{event_id}/response")
+def respond_group_event(
+    group_id: int,
+    event_id: int,
+    payload: GroupEventResponseInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_member(conn, group_id, user["id"])
+        event = conn.execute("SELECT * FROM group_events WHERE id=? AND group_id=?", (event_id, group_id)).fetchone()
+        if not event:
+            raise HTTPException(status_code=404, detail="Evento não encontrado neste clube.")
+        conn.execute(
+            """INSERT INTO group_event_responses(event_id, group_id, user_id, response) VALUES (?, ?, ?, ?)
+               ON CONFLICT(event_id, user_id) DO UPDATE SET response=excluded.response""",
+            (event_id, group_id, user["id"], payload.response),
+        )
+        return _event_payload(conn, event, user["id"])
+
+
+@router.put("/{group_id}/chat")
+def update_chat_settings(
+    group_id: int,
+    payload: GroupChatSettingsInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_group_host(conn, group_id, user["id"])
+        conn.execute("UPDATE reading_groups SET chat_enabled=? WHERE id=?", (int(payload.enabled), group_id))
+        return _group_detail(conn, group_id, user["id"])
+
+
+@router.put("/{group_id}/members/{member_id}/chat-mute")
+def update_member_chat_mute(
+    group_id: int,
+    member_id: int,
+    payload: GroupMemberMuteInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        group = _require_group_host(conn, group_id, user["id"])
+        member = _membership(conn, group_id, member_id)
+        if not member:
+            raise HTTPException(status_code=404, detail="Membro não encontrado neste clube.")
+        if member["role"] == "host" or member_id == group["host_user_id"]:
+            raise HTTPException(status_code=409, detail="O organizador não pode ser silenciado.")
+        conn.execute("UPDATE group_members SET chat_muted=? WHERE group_id=? AND user_id=?", (int(payload.muted), group_id, member_id))
+        return _group_detail(conn, group_id, user["id"])
 
 
 @router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -353,17 +595,19 @@ def _update_progress(
     with conn:
         conn.execute(
             """
-            INSERT INTO reading_progress(cycle_id, user_id, current_page, updated_at)
-            VALUES (?, ?, ?, STRFTIME('%Y-%m-%d %H:%M:%f', 'now'))
+            INSERT INTO reading_progress(cycle_id, user_id, current_page, updated_at, completed_at)
+            VALUES (?, ?, ?, STRFTIME('%Y-%m-%d %H:%M:%f', 'now'),
+                    CASE WHEN ? THEN CURRENT_TIMESTAMP END)
             ON CONFLICT(cycle_id, user_id)
             DO UPDATE SET current_page=excluded.current_page,
+                          completed_at=COALESCE(reading_progress.completed_at, excluded.completed_at),
                           updated_at=CASE
                               WHEN reading_progress.current_page <> excluded.current_page
                               THEN STRFTIME('%Y-%m-%d %H:%M:%f', 'now')
                               ELSE reading_progress.updated_at
                           END
             """,
-            (cycle["id"], user["id"], payload.current_page),
+            (cycle["id"], user["id"], payload.current_page, payload.current_page == book["page_count"]),
         )
         if payload.current_page == book["page_count"]:
             inserted = conn.execute(
@@ -377,4 +621,37 @@ def _update_progress(
     result = _cycle_payload(conn, cycle)
     result["completed_now"] = completed_now
     return result
+
+
+@router.put("/{group_id}/cycles/{cycle_id}/review")
+def save_cycle_review(
+    group_id: int,
+    cycle_id: int,
+    payload: CycleReviewInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_member(conn, group_id, user["id"])
+        cycle = conn.execute(
+            "SELECT * FROM reading_cycles WHERE id=? AND group_id=?", (cycle_id, group_id)
+        ).fetchone()
+        if not cycle:
+            raise HTTPException(status_code=404, detail="Leitura não encontrada neste clube.")
+        completed = conn.execute(
+            "SELECT completed_at FROM reading_progress WHERE cycle_id=? AND user_id=?",
+            (cycle_id, user["id"]),
+        ).fetchone()
+        if not _cycle_has_ended(conn, cycle) and not (completed and completed["completed_at"]):
+            raise HTTPException(status_code=409, detail="Conclua a leitura ou aguarde o encerramento do ciclo para avaliar.")
+        conn.execute(
+            """INSERT INTO cycle_reviews(cycle_id, user_id, rating, review_text)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(cycle_id, user_id) DO UPDATE SET
+               rating=excluded.rating, review_text=excluded.review_text, updated_at=CURRENT_TIMESTAMP""",
+            (cycle_id, user["id"], payload.rating, payload.review_text),
+        )
+        return _cycle_payload(conn, cycle)
 

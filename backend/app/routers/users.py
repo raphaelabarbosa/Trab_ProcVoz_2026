@@ -100,6 +100,24 @@ def read_books(
     return result
 
 
+@router.get("/me/cycle-reviews")
+def my_cycle_reviews(
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[dict]:
+    return [dict(row) for row in conn.execute(
+        """SELECT r.cycle_id, r.rating, r.review_text, r.updated_at,
+                  g.id AS group_id, g.name AS group_name,
+                  b.id AS book_id, b.title, b.author, b.cover_url
+           FROM cycle_reviews r
+           JOIN reading_cycles c ON c.id=r.cycle_id
+           JOIN reading_groups g ON g.id=c.group_id
+           JOIN books b ON b.id=c.selected_book_id
+           WHERE r.user_id=? ORDER BY r.updated_at DESC, r.cycle_id DESC""",
+        (user["id"],),
+    )]
+
+
 @router.post("/me/read-books/{book_id}", status_code=status.HTTP_201_CREATED)
 def add_read_book(
     book_id: int,

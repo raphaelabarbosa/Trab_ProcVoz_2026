@@ -15,6 +15,9 @@ Após a instalação, abra um novo terminal. Na raiz do projeto, execute:
 ```powershell
 .\run_local.ps1
 ```
+linux
+sudo apt install python3.11 python3.11-venv
+./run_local.sh
 
 Se o Python estiver instalado em um local personalizado, informe o executável:
 
@@ -91,6 +94,8 @@ Detalhes e execução local em [`tests/README.md`](./tests/README.md).
 - Cadastro e login.
 - Preferências de temas e histórico de livros lidos.
 - Clubes públicos e privados com host e membros.
+- Chat com enquetes criadas pelo host, com votação simples ou múltipla.
+- Calendário de eventos do clube, com detalhes e respostas de presença.
 - Tema livre, tema fixo ou tema baseado nos gostos do grupo.
 - Seleção de livro removendo obras já lidas por qualquer membro.
 - Releitura quando não houver livro inédito elegível.

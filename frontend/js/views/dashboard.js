@@ -1,4 +1,5 @@
 import { bookCover, escapeHtml, progressBar, themeModeLabel } from "../ui.js?v=20261111.1";
+import { fixedThemeFields } from "./group-themes.js?v=20261210.1";
 
 function groupCard(group) {
   const mine = Boolean(group.my_role);
@@ -11,7 +12,7 @@ function groupCard(group) {
       </div>
       <h3>${escapeHtml(group.name)}</h3>
       <p class="muted small club-description">${escapeHtml(group.description || "Um espaço para ler e conversar sobre livros.")}</p>
-      <p class="small club-meta"><span aria-hidden="true">◉</span> ${group.member_count} ${group.member_count === 1 ? "pessoa" : "pessoas"}${group.fixed_theme_name ? ` <span aria-hidden="true">·</span> ${escapeHtml(group.fixed_theme_name)}` : ""}</p>
+      <p class="small club-meta"><span aria-hidden="true">◉</span> ${group.member_count} ${group.member_count === 1 ? "pessoa" : "pessoas"}${group.fixed_themes?.length ? ` <span aria-hidden="true">·</span> ${group.fixed_themes.map((theme) => escapeHtml(theme.name)).join(", ")}` : group.fixed_theme_name ? ` <span aria-hidden="true">·</span> ${escapeHtml(group.fixed_theme_name)}` : ""}</p>
       <div class="card-actions">
         ${mine
           ? `<button class="btn btn-secondary" data-open-group="${group.id}">Acessar clube <span aria-hidden="true">↗</span></button>`
@@ -90,7 +91,7 @@ export function createGroupModal(themes) {
       <div class="field"><label for="new-club-description">Descrição</label><textarea class="textarea" id="new-club-description" name="description" placeholder="Qual é a proposta do grupo?"></textarea></div>
       <div class="field"><label for="new-club-visibility">Visibilidade</label><select class="select" id="new-club-visibility" name="visibility"><option value="public">Público</option><option value="private">Privado</option></select></div>
       <div class="field"><label for="new-club-mode">Como definir o tema</label><select class="select" id="new-club-mode" name="theme_mode" data-theme-mode><option value="free">Livre</option><option value="fixed">Fixo</option><option value="rotating_match">Preferências</option></select></div>
-      <div class="field" data-fixed-theme hidden><label for="new-club-theme">Tema fixo</label><select class="select" id="new-club-theme" name="fixed_theme_id"><option value="">Selecione…</option>${themes.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join("")}</select></div>
+      <div data-fixed-theme hidden>${fixedThemeFields(themes)}</div>
       <div class="notice" data-preferences-notice hidden>No modo “Preferências”, o sistema escolhe um tema presente nas preferências de pelo menos um membro e favorece temas ainda não usados recentemente.</div>
       <button class="btn btn-primary" type="submit">Criar clube</button>
     </form>`;

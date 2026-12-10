@@ -13,6 +13,7 @@
 - Um clube pode ser público ou privado.
 - Clube privado pode ser acessado pelo código de convite.
 - O modo de tema é um entre: livre, fixo ou baseado nas preferências dos membros.
+- No modo fixo, o host escolhe um ou mais temas na criação e pode alterá-los depois. A alteração não modifica a leitura em andamento.
 - Somente o organizador pode excluir o clube ou remover membros, com confirmação na interface.
 - Excluir o clube apaga suas associações, ciclos e progressos, preservando contas, catálogo e históricos pessoais de leitura.
 - O organizador não pode ser removido. Pessoas removidas perdem o acesso e deixam de participar da seleção e da verificação de conclusão coletiva.
@@ -21,6 +22,7 @@
 ## Seleção
 
 - Somente o host executa a seleção.
+- No modo fixo, entram no pool os livros de pelo menos um dos temas escolhidos, sem duplicar livros que pertencem a mais de um tema.
 - Livros lidos por qualquer membro são retirados do pool antes da escolha.
 - No modo de preferências, o tema escolhido pertence ao gosto de pelo menos um membro.
 - Se não existir livro inédito no pool elegível, o sistema informa que será uma releitura.

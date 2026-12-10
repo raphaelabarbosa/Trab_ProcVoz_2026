@@ -11,12 +11,16 @@ erDiagram
     BOOKS ||--o{ BOOK_THEMES : possui
     THEMES ||--o{ BOOK_THEMES : classifica
     USERS ||--o{ READING_GROUPS : hospeda
+    READING_GROUPS ||--o{ GROUP_FIXED_THEMES : escolhe
+    THEMES ||--o{ GROUP_FIXED_THEMES : classifica
     USERS ||--o{ GROUP_MEMBERS : participa
     READING_GROUPS ||--o{ GROUP_MEMBERS : contem
     READING_GROUPS ||--o{ READING_CYCLES : possui
     BOOKS ||--o{ READING_CYCLES : selecionado
     READING_CYCLES ||--o{ READING_PROGRESS : acompanha
     USERS ||--o{ READING_PROGRESS : atualiza
+    READING_CYCLES ||--o{ CYCLE_REVIEWS : recebe
+    USERS ||--o{ CYCLE_REVIEWS : escreve
 ```
 
 ## Usuários e relações entre eles
@@ -40,10 +44,12 @@ Essas três tabelas associativas são importantes para o algoritmo. Guardar IDs 
 ## Clubes, ciclos e progresso
 
 - `reading_groups` guarda configuração estável do clube: visibilidade, host e modo temático.
+- `group_fixed_themes` associa cada clube fixo a um ou mais temas. `reading_groups.fixed_theme_id` mantém o primeiro tema para compatibilidade; a migração adiciona o tema anterior à tabela associativa.
 - `reading_cycles` registra a escolha de cada mês. O histórico não é sobrescrito quando chega um novo livro.
-- `reading_progress` usa a chave `(cycle_id, user_id)`, então cada pessoa tem exatamente um progresso por ciclo.
+- `reading_progress` usa a chave `(cycle_id, user_id)` e registra `completed_at` na primeira conclusão, mesmo se a página for reduzida depois.
+- `cycle_reviews` guarda uma avaliação por ciclo e usuário, com nota de 1 a 5 e texto opcional. Excluir o ciclo ou usuário remove suas avaliações.
 
-O total de páginas pertence ao livro. O progresso guarda somente `current_page`; a porcentagem é calculada na leitura para evitar dados redundantes e inconsistentes.
+O total de páginas pertence ao livro. A porcentagem é calculada a partir de `current_page` na leitura para evitar dados redundantes e inconsistentes.
 
 ## Migração para produção
 

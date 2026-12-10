@@ -2,8 +2,94 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawBook } from "../frontend/js/draw.js";
 import { authView } from "../frontend/js/views/auth.js";
-import { administrationModal, groupView } from "../frontend/js/views/group.js";
+import { administrationModal, chatMessagesView, eventModal, fixedThemesModal, groupView, pollModal } from "../frontend/js/views/group.js";
+import { createGroupModal } from "../frontend/js/views/dashboard.js";
 import { profileView } from "../frontend/js/views/profile.js";
+
+test("cycle reviews are displayed safely and editable only when eligible", () => {
+  const cycle = { id: 8, created_at: "2026-10-14", book: { title: "Livro", author: "Autor", page_count: 100 }, progress: [{ user_id: 1, completed_at: "2026-10-15" }], reviews: [{ user_id: 1, name: "<Ana>", rating: 4, review_text: "<Gostei>" }] };
+  const group = { name: "Clube", my_role: "member", members: [], history: [cycle], current_cycle: null };
+  const render = (id) => groupView({ group, user: { id }, activeTab: "history" });
+  assert.match(render(1), /Atualizar avaliação/);
+  assert.match(render(1), /&lt;Ana&gt;/);
+  assert.match(render(1), /&lt;Gostei&gt;/);
+  assert.doesNotMatch(render(2), /data-form="cycle-review"/);
+  cycle.is_closed = true;
+  assert.match(render(2), /data-form="cycle-review"/);
+  const profile = profileView({ user: { name: "Ana", email: "", themes: [] }, themes: [], readBooks: [], reviews: [{ title: "Livro", author: "Autor", group_name: "<Clube>", rating: 4, review_text: "<Gostei>" }] });
+  assert.match(profile, /&lt;Clube&gt;/);
+  assert.match(profile, /&lt;Gostei&gt;/);
+});
+
+test("host can select and edit multiple fixed themes and sees them in the preview", () => {
+  const themes = [{ id: 1, name: "Fantasia" }, { id: 2, name: "Mistério <teste>" }];
+  const group = { id: 5, name: "Clube", my_role: "host", theme_mode: "fixed", fixed_themes: themes, members: [], history: [], current_cycle: null };
+  assert.match(createGroupModal(themes), /name="fixed_theme_ids"/);
+  assert.match(fixedThemesModal(group, themes), /value="2" checked/);
+  const admin = groupView({ group, user: { id: 1 }, activeTab: "admin", preview: { themes, candidates: [], unread_total: 0, eligible_total: 0 } });
+  assert.match(admin, /data-action="edit-fixed-themes"/);
+  assert.match(admin, /Fantasia, Mistério &lt;teste&gt;/);
+  group.my_role = "member";
+  assert.doesNotMatch(groupView({ group, user: { id: 2 }, activeTab: "admin" }), /data-action="edit-fixed-themes"/);
+});
+
+test("chat polls display escaped options, votes and host creation controls", () => {
+  const poll = { id: 8, multiple: true, options: [{ id: 3, text: "<Livro>", voters: [{ name: "<Ana>" }], selected: true }] };
+  const html = chatMessagesView([{ poll_id: 8, user_id: 1, author: "Host", created_at: "2026-12-10", content: "Qual?" }], 1, false, [poll]);
+  assert.match(html, /type="checkbox"/);
+  assert.match(html, /&lt;Livro&gt;/);
+  assert.match(html, /&lt;Ana&gt;/);
+  assert.match(html, /checked/);
+  assert.match(html, /Retirar meu voto/);
+  assert.match(pollModal(), /Permitir múltiplas respostas/);
+  const group = { name: "Clube", my_role: "host", chat_enabled: true, members: [], history: [], current_cycle: null };
+  assert.match(groupView({ group, user: { id: 1 }, activeTab: "chat" }), /Criar enquete/);
+  group.my_role = "member";
+  assert.doesNotMatch(groupView({ group, user: { id: 1 }, activeTab: "chat" }), /Criar enquete/);
+});
+
+test("calendar displays events by day with expandable details and attendance", () => {
+  const group = { name: "Clube", my_role: "host", members: [], history: [], current_cycle: null };
+  const events = [{ id: 5, title: "<Encontro>", description: "<Descrição>", starts_at: "2027-02-14T19:30", my_response: "maybe", responses: { going: [], not_going: [], maybe: [{ name: "Ana" }] } }];
+  const html = groupView({ group, user: { id: 1 }, activeTab: "calendar", calendarMonth: "2027-02", calendarEventId: 5, events });
+  assert.match(html, /data-calendar-event="5" aria-expanded="true"/);
+  assert.match(html, /&lt;Encontro&gt;/);
+  assert.match(html, /&lt;Descrição&gt;/);
+  assert.match(html, /14\/02\/2027 às 19:30/);
+  assert.match(html, /data-event-response="maybe"[^>]*aria-pressed="true"/);
+  assert.match(html, /Adicionar evento/);
+  assert.match(eventModal(), /datetime-local/);
+  group.my_role = "member";
+  assert.doesNotMatch(groupView({ group, user: { id: 1 }, activeTab: "calendar", calendarMonth: "2027-02", events }), /Adicionar evento/);
+});
+
+test("chat moderation controls are restricted to the host and reflect permissions", () => {
+  const group = {
+    name: "Clube", my_role: "host", chat_enabled: true, my_chat_muted: false,
+    members: [{ id: 1, name: "Host", role: "host" }, { id: 2, name: "Membro", role: "member", chat_muted: false }],
+    history: [], current_cycle: null,
+  };
+  const render = (tab, id = 1) => groupView({ group, user: { id }, activeTab: tab });
+  assert.match(render("chat"), /data-action="toggle-chat">Desativar chat/);
+  assert.match(render("members"), /data-mute-member="2"/);
+  assert.doesNotMatch(render("members"), /data-mute-member="1"/);
+  group.members[1].chat_muted = true;
+  assert.match(render("members"), /Reativar mensagens de Membro/);
+  group.chat_enabled = false;
+  assert.match(render("chat"), /Ativar chat/);
+  assert.match(render("chat"), /Apenas o organizador pode enviar mensagens/);
+  assert.doesNotMatch(render("chat"), /<textarea[^>]*disabled/);
+  assert.doesNotMatch(render("chat"), /data-action="create-poll"[^>]*disabled/);
+  group.my_role = "member";
+  group.my_chat_muted = false;
+  assert.match(render("chat", 2), /<textarea[^>]*disabled/);
+  group.chat_enabled = true;
+  group.my_chat_muted = true;
+  assert.match(render("chat", 2), /Você foi silenciado pelo organizador/);
+  assert.match(render("chat", 2), /<textarea[^>]*disabled/);
+  assert.doesNotMatch(render("chat", 2), /data-action="toggle-chat"/);
+  assert.doesNotMatch(render("members", 2), /data-mute-member/);
+});
 
 test("draws do not repeat before exhausting candidates, including across rounds", () => {
   const books = [1, 2, 3].map((id) => ({ id }));

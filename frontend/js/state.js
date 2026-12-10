@@ -6,10 +6,16 @@ export const state = {
   externalQuery: "",
   groups: [],
   readBooks: [],
+  cycleReviews: [],
   currentGroup: null,
   groupTab: "overview",
   groupMessages: [],
   groupMessagesLoading: false,
+  groupPolls: [],
+  groupEvents: [],
+  eventsLoading: false,
+  calendarMonth: "",
+  calendarEventId: null,
   selectionPreview: null,
   drawnBook: null,
   drawnBookIds: new Set(),
@@ -32,10 +38,16 @@ export function resetPrivateState() {
   state.externalBooks = [];
   state.externalQuery = "";
   state.readBooks = [];
+  state.cycleReviews = [];
   state.currentGroup = null;
   state.groupTab = "overview";
   state.groupMessages = [];
   state.groupMessagesLoading = false;
+  state.groupPolls = [];
+  state.groupEvents = [];
+  state.eventsLoading = false;
+  state.calendarMonth = "";
+  state.calendarEventId = null;
   resetGroupSelection();
   state.profileFilterThemeId = "";
   state.catalogQuery = "";

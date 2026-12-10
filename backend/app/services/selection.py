@@ -1,17 +1,22 @@
 from __future__ import annotations
 
+import logging
 import secrets
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 import httpx
 from dataclasses import asdict, dataclass
 
 from .book_import import persist_open_library_book
 from .open_library import search_open_library
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class SelectionPreview:
     theme: dict | None
+    themes: list[dict]
     eligible_total: int
     unread_total: int
     reread_required: bool
@@ -31,6 +36,19 @@ def _book_dict(row: sqlite3.Row) -> dict:
         "page_count": row["page_count"],
         "cover_url": row["cover_url"],
     }
+
+
+def fixed_themes(conn: sqlite3.Connection, group_id: int) -> list[dict]:
+    rows = conn.execute(
+        """SELECT t.id, t.name FROM themes t
+           WHERE t.id IN (
+               SELECT theme_id FROM group_fixed_themes WHERE group_id=?
+               UNION SELECT fixed_theme_id FROM reading_groups WHERE id=? AND theme_mode='fixed'
+           )
+           ORDER BY t.name, t.id""",
+        (group_id, group_id),
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def resolve_theme(conn: sqlite3.Connection, group: sqlite3.Row) -> tuple[dict | None, str]:
@@ -77,29 +95,44 @@ def preview_selection(
     if not group:
         raise ValueError("Grupo não encontrado")
 
-    theme, reason = resolve_theme(conn, group)
-    query = theme["name"] if theme else "literatura"
-    try:
-        for discovered in search_open_library(query, limit=18):
-            persist_open_library_book(
-                conn,
-                discovered,
-                extra_theme_names=(theme["name"],) if theme else (),
-            )
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        # A seleção continua disponível com os livros locais quando o catálogo público falha.
-        pass
-    if theme:
+    if group["theme_mode"] == "fixed":
+        themes = fixed_themes(conn, group_id)
+        if not themes:
+            raise ValueError("O clube não possui temas fixos válidos.")
+        theme = themes[0] if len(themes) == 1 else None
+        reason = "Temas fixos definidos pelo host: " + ", ".join(item["name"] for item in themes) + "."
+    else:
+        theme, reason = resolve_theme(conn, group)
+        themes = [theme] if theme else []
+    searches = themes or [None]
+    with ThreadPoolExecutor(max_workers=min(4, len(searches))) as executor:
+        futures = [
+            executor.submit(search_open_library, item["name"] if item else "literatura", limit=18)
+            for item in searches
+        ]
+        for selected_theme, future in zip(searches, futures):
+            query = selected_theme["name"] if selected_theme else "literatura"
+            try:
+                for discovered in future.result():
+                    persist_open_library_book(
+                        conn,
+                        discovered,
+                        extra_theme_names=(selected_theme["name"],) if selected_theme else (),
+                    )
+            except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                logger.warning("Não foi possível ampliar o catálogo para %s: %s", query, exc)
+    if themes:
+        placeholders = ",".join("?" for _ in themes)
         eligible_rows = conn.execute(
-            """
+            f"""
             SELECT DISTINCT b.*
             FROM books b
             JOIN book_themes bt ON bt.book_id = b.id
-            WHERE bt.theme_id = ?
+            WHERE bt.theme_id IN ({placeholders})
               AND COALESCE(b.external_source, '') <> 'seed'
             ORDER BY b.title
             """,
-            (theme["id"],),
+            tuple(item["id"] for item in themes),
         ).fetchall()
     else:
         eligible_rows = conn.execute(
@@ -107,7 +140,7 @@ def preview_selection(
         ).fetchall()
 
     if not eligible_rows:
-        return SelectionPreview(theme, 0, 0, False, True, [], reason)
+        return SelectionPreview(theme, themes, 0, 0, False, True, [], reason)
 
     already_read = {
         row["book_id"]
@@ -129,6 +162,7 @@ def preview_selection(
     if unread:
         return SelectionPreview(
             theme=theme,
+            themes=themes,
             eligible_total=len(eligible_rows),
             unread_total=len(unread),
             reread_required=False,
@@ -139,6 +173,7 @@ def preview_selection(
 
     return SelectionPreview(
         theme=theme,
+        themes=themes,
         eligible_total=len(eligible_rows),
         unread_total=0,
         reread_required=True,

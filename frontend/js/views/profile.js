@@ -1,6 +1,6 @@
 import { bookCover, escapeHtml, initials } from "../ui.js?v=20261111.1";
 
-export function profileView({ user, themes, readBooks, filterThemeId = "", externalBooks = [], externalQuery = "" }) {
+export function profileView({ user, themes, readBooks, reviews = [], filterThemeId = "", externalBooks = [], externalQuery = "" }) {
   const selectedThemes = new Set(user.themes.map((theme) => theme.id));
   return `<div class="page-enter">
     <section class="profile-summary"><span class="avatar">${escapeHtml(initials(user.name))}</span><div><div class="eyebrow">Meu espaço</div><h2>${escapeHtml(user.name)}</h2><p class="muted small">Sua história como leitor, capítulo por capítulo.</p></div><div class="profile-stats"><span><strong>${readBooks.length}</strong>livros lidos</span><span><strong>${user.themes.length}</strong>temas favoritos</span></div></section>
@@ -22,5 +22,8 @@ export function profileView({ user, themes, readBooks, filterThemeId = "", exter
         <select class="select" data-read-filter aria-label="Filtrar histórico por tema" style="max-width:240px"><option value="">Todos os temas</option>${themes.map((theme) => `<option value="${theme.id}" ${String(theme.id) === String(filterThemeId) ? "selected" : ""}>${escapeHtml(theme.name)}</option>`).join("")}</select>
       </div>
       ${readBooks.length ? `<div class="grid reading-timeline">${readBooks.map((book) => `<article class="card history-book-card">${bookCover(book, false, true)}<div><div class="badges">${book.themes.map((name) => `<span class="badge">${escapeHtml(name)}</span>`).join("")}</div><h3>${escapeHtml(book.title)}</h3><p class="muted small">${escapeHtml(book.author)} · ${book.page_count} páginas</p><button class="link-button" data-remove-read-book="${book.id}">Remover do histórico</button></div></article>`).join("")}</div>` : `<div class="empty"><h3>Sua estante ainda está vazia</h3><p>Explore o catálogo e marque os livros que você já leu.</p><button class="btn btn-primary" data-nav="#/explore">Explorar livros</button></div>`}
+      <div class="section"><div class="section-head"><div><div class="eyebrow">Suas impressões</div><h3>Avaliações dos clubes</h3></div></div>
+        ${reviews.length ? `<div class="grid">${reviews.map((review) => `<article class="card history-book-card">${bookCover(review, false, true)}<div><h3>${escapeHtml(review.title)}</h3><p class="muted small">${escapeHtml(review.author)} · ${escapeHtml(review.group_name)}</p><details class="review-details"><summary>Ver minha avaliação</summary><p class="review-rating">${review.rating}/5 ★</p>${review.review_text ? `<p class="review-text">${escapeHtml(review.review_text)}</p>` : `<p class="muted small">Sem avaliação em texto.</p>`}</details></div></article>`).join("")}</div>` : `<p class="muted small">Suas avaliações de leituras dos clubes aparecerão aqui.</p>`}
+      </div>
     </section></div></div>`;
 }

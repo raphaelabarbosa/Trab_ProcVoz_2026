@@ -41,7 +41,7 @@ SQLite (local) -> PostgreSQL (produção)
 1. Confirma que o usuário solicitante é host.
 2. Resolve o universo temático do clube:
    - **livre:** catálogo inteiro;
-   - **fixo:** livros associados ao tema definido pelo host;
+   - **fixo:** livros associados a pelo menos um dos temas definidos pelo host;
    - **preferências:** um tema presente nas preferências de pelo menos um membro, priorizando temas ainda não usados recentemente.
 3. Busca todos os livros elegíveis daquele universo.
 4. Monta a união dos livros lidos por **qualquer** membro atual do clube.

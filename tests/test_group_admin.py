@@ -88,3 +88,32 @@ def test_administration_requires_authentication(admin_api):
     del client.app.dependency_overrides[current_user]
     assert client.delete(f"/api/groups/{group_id}").status_code == 401
     assert client.delete(f"/api/groups/{group_id}/members/{member_id}").status_code == 401
+
+
+def test_fixed_themes_create_edit_validate_and_preserve_current_cycle(admin_api):
+    client, conn, actor, group_id, host_id, member_id, other_id, cycle_id = admin_api
+    first = conn.execute("SELECT id FROM themes").fetchone()[0]
+    second = conn.execute("INSERT INTO themes(name) VALUES ('Mistério')").lastrowid
+    conn.commit()
+    payload = {"name": "Clube temático", "theme_mode": "fixed", "fixed_theme_ids": [first, second]}
+    response = client.post("/api/groups", json=payload)
+    assert response.status_code == 201
+    new_group = response.json()
+    assert {t["id"] for t in new_group["fixed_themes"]} == {first, second}
+    assert {t["id"] for t in next(g for g in client.get("/api/groups").json() if g["id"] == new_group["id"])["fixed_themes"]} == {first, second}
+    assert client.post("/api/groups", json={**payload, "fixed_theme_ids": []}).status_code == 422
+    assert client.post("/api/groups", json={**payload, "fixed_theme_ids": [first, first]}).status_code == 422
+    assert client.post("/api/groups", json={**payload, "fixed_theme_ids": [first, 99999]}).status_code == 422
+    assert client.post("/api/groups", json={"name": "Legado", "theme_mode": "fixed", "fixed_theme_id": first}).status_code == 201
+    url = f"/api/groups/{group_id}/fixed-themes"
+    actor["id"] = member_id
+    assert client.put(url, json={"fixed_theme_ids": [second]}).status_code == 403
+    actor["id"] = host_id
+    assert client.put(f"/api/groups/{other_id}/fixed-themes", json={"fixed_theme_ids": [second]}).status_code == 409
+    assert client.put(url, json={"fixed_theme_ids": [99999]}).status_code == 422
+    assert client.get(f"/api/groups/{group_id}").json()["fixed_themes"][0]["id"] == first
+    updated = client.put(url, json={"fixed_theme_ids": [first, second]}).json()
+    assert {t["id"] for t in updated["fixed_themes"]} == {first, second}
+    assert updated["current_cycle"]["id"] == cycle_id
+    updated = client.put(url, json={"fixed_theme_ids": [second]}).json()
+    assert [t["id"] for t in updated["fixed_themes"]] == [second]
