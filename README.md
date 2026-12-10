@@ -57,6 +57,19 @@ python .\database\init_db.py
 docker compose up -d --build
 docker compose logs tunnel | grep trycloudflare.com   # URL pública
 ```
+### Levar os dados do banco local para o servidor
+
+O banco não vai pelo GitHub (contém contas e senhas). Para o servidor ficar com os mesmos dados do local:
+
+```powershell
+python .\scripts\export_db.py          # no seu computador: gera database/library-export.db
+scp .\database\library-export.db usuario@servidor:~/library-export.db
+```
+
+```bash
+./scripts/import_db.sh ~/library-export.db   # no servidor: substitui o banco (com backup do anterior)
+```
+
 ### Atualizar o site a partir do GitHub
 
 ```bash
