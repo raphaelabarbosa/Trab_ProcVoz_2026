@@ -390,18 +390,41 @@ def migrate(conn: sqlite3.Connection) -> None:
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_group_messages_recent ON group_messages(group_id, id)")
     # Keep the new tables identical for fresh databases and existing installations.
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     schema = (ROOT / "schema.sql").read_text(encoding="utf-8")
-    for statement in schema.split(";"):
-        if statement.strip().startswith((
+    statement = ""
+    for line in schema.splitlines(keepends=True):
+        statement += line
+        if not sqlite3.complete_statement(statement):
+            continue
+        sql = statement.lstrip()
+        statement = ""
+        if sql.startswith("CREATE TRIGGER IF NOT EXISTS clear_wishlist_on_read"):
+            if "user_read_books" in tables:
+                conn.execute(sql)
+        elif sql.startswith((
             "CREATE TABLE IF NOT EXISTS group_fixed_themes",
             "CREATE TABLE IF NOT EXISTS group_poll",
             "CREATE TABLE IF NOT EXISTS group_event",
+            "CREATE TABLE IF NOT EXISTS user_wishlist",
             "CREATE TABLE IF NOT EXISTS cycle_reviews",
             "CREATE INDEX IF NOT EXISTS idx_group_poll",
             "CREATE INDEX IF NOT EXISTS idx_group_event",
             "CREATE INDEX IF NOT EXISTS idx_cycle_reviews",
         )):
-            conn.execute(statement)
+            conn.execute(sql)
+    event_columns = {row[1] for row in conn.execute("PRAGMA table_info(group_events)")}
+    for name, definition in (
+        ("time_zone", "TEXT"),
+        ("cycle_id", "INTEGER REFERENCES reading_cycles(id) ON DELETE SET NULL"),
+        ("location", "TEXT NOT NULL DEFAULT ''"),
+        ("duration_minutes", "INTEGER NOT NULL DEFAULT 60 CHECK(duration_minutes BETWEEN 15 AND 480)"),
+        ("canceled_at", "TEXT"),
+    ):
+        if name not in event_columns:
+            conn.execute(f"ALTER TABLE group_events ADD COLUMN {name} {definition}")
+    if "themes" in tables:
+        conn.execute((ROOT / "themes.sql").read_text(encoding="utf-8"))
     if {"id", "theme_mode", "fixed_theme_id"} <= group_columns:
         conn.execute("""INSERT OR IGNORE INTO group_fixed_themes(group_id, theme_id)
                         SELECT id, fixed_theme_id FROM reading_groups

@@ -6,6 +6,7 @@ export const state = {
   externalQuery: "",
   groups: [],
   readBooks: [],
+  wishBooks: [],
   cycleReviews: [],
   currentGroup: null,
   groupTab: "overview",
@@ -38,6 +39,7 @@ export function resetPrivateState() {
   state.externalBooks = [];
   state.externalQuery = "";
   state.readBooks = [];
+  state.wishBooks = [];
   state.cycleReviews = [];
   state.currentGroup = null;
   state.groupTab = "overview";

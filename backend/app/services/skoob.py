@@ -45,8 +45,10 @@ def _user_id_from_token(token: str) -> str:
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SkoobAuthError("Não foi possível ler o token do Skoob.") from exc
 
+    if not isinstance(payload, dict):
+        raise SkoobAuthError("Não foi possível ler o token do Skoob.")
     user_id = payload.get("id") or payload.get("user_id") or payload.get("sub")
-    if not user_id:
+    if type(user_id) not in (str, int) or not str(user_id).strip():
         raise SkoobAuthError("O token do Skoob não contém o identificador do usuário.")
     return str(user_id)
 
@@ -177,14 +179,26 @@ def fetch_read_books(token: str) -> list[dict[str, Any]]:
         "Accept": "application/json, text/plain, */*",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     }
+    return fetch_bookshelf(
+        user_id, headers,
+        SkoobAuthError("Token do Skoob inválido ou expirado. Copie um token novo da sua sessão."),
+    )
+
+
+def fetch_bookshelf(
+    user_id: str,
+    headers: dict[str, str],
+    access_denied: RuntimeError,
+    *,
+    page_size: int = PAGE_SIZE,
+) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
-    page = 1
 
-    while page <= MAX_PAGES:
+    for page in range(1, MAX_PAGES + 1):
         params = {
             "page": page,
-            "limit": PAGE_SIZE,
+            "limit": page_size,
             "bookshelf_type": "book",
             "user_id": user_id,
             "filter": "read",
@@ -201,7 +215,7 @@ def fetch_read_books(token: str) -> list[dict[str, Any]]:
             raise SkoobUnavailableError("Não foi possível acessar a estante do Skoob agora.") from exc
 
         if response.status_code in (401, 403):
-            raise SkoobAuthError("Token do Skoob inválido ou expirado. Copie um token novo da sua sessão.")
+            raise access_denied
         try:
             response.raise_for_status()
             payload = response.json()
@@ -219,8 +233,7 @@ def fetch_read_books(token: str) -> list[dict[str, Any]]:
                 seen_ids.add(normalized["external_id"])
                 result.append(normalized)
 
-        if len(items) < PAGE_SIZE or len(result) == previous_count:
+        if len(items) < page_size or len(result) == previous_count:
             break
-        page += 1
 
     return result

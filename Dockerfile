@@ -23,13 +23,13 @@ COPY tests ./tests
 ENV BOOKCLUB_DB_PATH=/tmp/test-library.db \
     BOOKCLUB_SEED_DEMO=1
 
-CMD ["sh", "-c", "python -m pytest -q && node --test tests/test_draw.mjs"]
+CMD ["sh", "-c", "python -m pytest -q && node --test tests/test_*.mjs"]
 
 FROM base AS app
 
 ENV BOOKCLUB_DB_PATH=/data/library.db
 
-RUN pip install --no-cache-dir fastapi==0.116.1 "uvicorn[standard]==0.35.0" "httpx>=0.27,<1.0"
+RUN pip install --no-cache-dir fastapi==0.116.1 "uvicorn[standard]==0.35.0" "httpx>=0.27,<1.0" tzdata
 
 COPY backend ./backend
 COPY database ./database

@@ -98,6 +98,12 @@ Para uma instalacao em outro local: .\run_local.ps1 -PythonPath 'C:\caminho\pyth
     & $venvPython -m pip install -r requirements.txt
 }
 
+& $venvPython -c "from zoneinfo import ZoneInfo; ZoneInfo('America/Sao_Paulo')" *> $null
+if ($LASTEXITCODE -ne 0) {
+    & $venvPython -m pip install tzdata
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 if (-not (Test-Path ".\database\library.db")) {
     Write-Host "Inicializando banco local..."
     & $venvPython .\database\init_db.py

@@ -3,16 +3,19 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from backend.app.routers import users as users_router
 from backend.app.schemas import SkoobImportInput
 from backend.app.services import skoob as skoob_service
 from backend.app.services.skoob import _normalize_read_book, _user_id_from_token
+from tests.test_group_admin import admin_api
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _token(payload: dict) -> str:
+def _token(payload: dict | list) -> str:
     encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     return f"header.{encoded}.signature"
 
@@ -31,6 +34,8 @@ def _memory_db() -> sqlite3.Connection:
 
 def test_reads_user_id_from_skoob_token():
     assert _user_id_from_token(_token({"id": "67bd1a2270c4abc337d09e17"})) == "67bd1a2270c4abc337d09e17"
+    with pytest.raises(skoob_service.SkoobAuthError):
+        _user_id_from_token(_token([]))
 
 
 def test_normalizes_skoob_read_book():
@@ -108,3 +113,39 @@ def test_preserves_skoob_authorization_header(monkeypatch):
     monkeypatch.setattr(skoob_service.httpx, "get", fake_get)
     assert skoob_service.fetch_read_books(authorization) == []
     assert captured["authorization"] == authorization
+
+
+def test_skoob_import_routes_are_not_matched_as_book_ids(admin_api, monkeypatch):
+    client, *_ = admin_api
+    client.app.include_router(users_router.router)
+    monkeypatch.setattr(users_router, "fetch_read_books", lambda _token: [])
+    monkeypatch.setattr(users_router, "fetch_public_read_books", lambda _username: [])
+    session = client.post("/api/users/me/read-books/import-skoob", json={"token": _token({"id": "user-test"})})
+    public = client.post("/api/users/me/read-books/import-skoob-public", json={"username": "leitora"})
+    assert session.status_code == public.status_code == 200
+    assert session.json()["found"] == public.json()["found"] == 0
+
+
+def test_public_and_authenticated_import_reuse_the_same_books(admin_api, monkeypatch):
+    client, conn, _, _, host_id, _, _, _ = admin_api
+    client.app.include_router(users_router.router)
+    legacy_id = conn.execute(
+        """INSERT INTO books(title, author, page_count, external_source, external_id)
+           VALUES ('Importação anterior', 'Autora', 200, 'openlibrary', 'skoob-public-20')"""
+    ).lastrowid
+    conn.execute("INSERT INTO user_read_books(user_id, book_id) VALUES (?, ?)", (host_id, legacy_id))
+    conn.commit()
+    imported = [
+        {"external_id": external_id, "title": title, "author": "Autora", "page_count": 200,
+         "isbn": None, "cover_url": None, "finished_at": "2026-10-20"}
+        for external_id, title in [("20", "Título atualizado"), ("21", "Livro novo")]
+    ]
+    monkeypatch.setattr(users_router, "fetch_read_books", lambda _token: imported)
+    monkeypatch.setattr(users_router, "fetch_public_read_books", lambda _username: imported)
+
+    public = client.post("/api/users/me/read-books/import-skoob-public", json={"username": "leitora"}).json()
+    assert (public["created_books"], public["marked_read"], public["already_read"]) == (1, 1, 1)
+    session = client.post("/api/users/me/read-books/import-skoob", json={"token": _token({"id": "user-test"})}).json()
+    assert (session["created_books"], session["marked_read"], session["already_read"]) == (0, 0, 2)
+    assert conn.execute("SELECT finished_at FROM user_read_books WHERE user_id=? AND book_id=?", (host_id, legacy_id)).fetchone()[0] == "2026-10-20"
+    assert conn.execute("SELECT external_source FROM books WHERE title='Livro novo'").fetchone()[0] == "skoob"

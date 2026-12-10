@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import secrets
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from ..config import EVENT_TIMEZONE
 from ..db import get_db
 from ..deps import current_user
 from ..schemas import (
@@ -21,6 +23,7 @@ from .group_helpers import (
 
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
+MAX_MESSAGE_ID = (1 << 63) - 1
 
 
 @router.get("")
@@ -177,12 +180,15 @@ def update_fixed_themes(
 @router.get("/{group_id}/messages")
 def group_messages(
     group_id: int,
-    after_id: int = Query(default=0, ge=0),
+    after_id: int = Query(default=0, ge=0, le=MAX_MESSAGE_ID),
+    before_id: int | None = Query(default=None, gt=0, le=MAX_MESSAGE_ID),
     limit: int = Query(default=100, ge=1, le=100),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict]:
     _require_member(conn, group_id, user["id"])
+    if after_id and before_id is not None:
+        raise HTTPException(status_code=422, detail="Use apenas um cursor para consultar mensagens.")
     if after_id:
         rows = conn.execute("""
             SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at, p.id AS poll_id
@@ -191,12 +197,13 @@ def group_messages(
             WHERE m.group_id=? AND m.id>? ORDER BY m.id ASC LIMIT ?
         """, (group_id, after_id, limit)).fetchall()
     else:
+        newest_id = before_id - 1 if before_id is not None else MAX_MESSAGE_ID
         rows = conn.execute("""
             SELECT m.id, m.user_id, u.name AS author, m.content, m.created_at, p.id AS poll_id
             FROM group_messages m JOIN users u ON u.id=m.user_id
             LEFT JOIN group_polls p ON p.message_id=m.id
-            WHERE m.group_id=? ORDER BY m.id DESC LIMIT ?
-        """, (group_id, limit)).fetchall()[::-1]
+            WHERE m.group_id=? AND m.id<=? ORDER BY m.id DESC LIMIT ?
+        """, (group_id, newest_id, limit)).fetchall()[::-1]
     return [dict(row) for row in rows]
 
 
@@ -250,13 +257,23 @@ def _poll_payload(conn: sqlite3.Connection, poll: sqlite3.Row, user_id: int) -> 
 @router.get("/{group_id}/polls")
 def group_polls(
     group_id: int,
+    message_ids: list[int] | None = Query(default=None, max_length=100),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict]:
     _require_member(conn, group_id, user["id"])
-    polls = conn.execute(
-        "SELECT * FROM group_polls WHERE group_id=? ORDER BY id DESC LIMIT 100", (group_id,)
-    ).fetchall()
+    if message_ids:
+        if any(not 0 < message_id <= MAX_MESSAGE_ID for message_id in message_ids):
+            raise HTTPException(status_code=422, detail="Informe identificadores válidos de mensagens.")
+        placeholders = ",".join("?" for _ in message_ids)
+        polls = conn.execute(
+            f"SELECT * FROM group_polls WHERE group_id=? AND message_id IN ({placeholders}) ORDER BY id DESC",
+            (group_id, *message_ids),
+        ).fetchall()
+    else:
+        polls = conn.execute(
+            "SELECT * FROM group_polls WHERE group_id=? ORDER BY id DESC LIMIT 100", (group_id,)
+        ).fetchall()
     return [_poll_payload(conn, poll, user["id"]) for poll in polls]
 
 
@@ -316,6 +333,10 @@ def vote_group_poll(
         return _poll_payload(conn, poll, user["id"])
 
 
+def _event_start(starts_at: datetime, time_zone: str | None) -> datetime:
+    return starts_at.replace(tzinfo=ZoneInfo(time_zone or EVENT_TIMEZONE)).astimezone(UTC)
+
+
 def _event_payload(conn: sqlite3.Connection, event: sqlite3.Row, user_id: int) -> dict:
     responses = {"going": [], "not_going": [], "maybe": []}
     mine = None
@@ -326,10 +347,62 @@ def _event_payload(conn: sqlite3.Connection, event: sqlite3.Row, user_id: int) -
         responses[row["response"]].append({"id": row["id"], "name": row["name"]})
         if row["id"] == user_id:
             mine = row["response"]
+    book = conn.execute(
+        "SELECT b.title FROM reading_cycles c JOIN books b ON b.id=c.selected_book_id WHERE c.id=?",
+        (event["cycle_id"],),
+    ).fetchone() if event["cycle_id"] else None
     return {
-        "id": event["id"], "title": event["title"], "description": event["description"],
-        "starts_at": event["starts_at"], "my_response": mine, "responses": responses,
+        **dict(event),
+        "starts_at_utc": _event_start(datetime.fromisoformat(event["starts_at"]), event["time_zone"]).isoformat(),
+        "book_title": book["title"] if book else None,
+        "my_response": mine,
+        "responses": responses,
     }
+
+
+def _event_values(conn: sqlite3.Connection, group_id: int, payload: GroupEventInput, *, updating: bool = False) -> tuple:
+    if payload.time_zone:
+        local = _event_start(payload.starts_at, payload.time_zone).astimezone(ZoneInfo(payload.time_zone))
+        if local.replace(tzinfo=None) != payload.starts_at:
+            raise HTTPException(status_code=422, detail="O horário escolhido não existe neste fuso.")
+    if (updating or payload.time_zone) and _event_start(payload.starts_at, payload.time_zone) <= datetime.now(UTC):
+        raise HTTPException(status_code=422, detail="Marque o evento para uma data e hora futuras.")
+    if payload.cycle_id and not conn.execute(
+        "SELECT 1 FROM reading_cycles WHERE id=? AND group_id=?", (payload.cycle_id, group_id),
+    ).fetchone():
+        raise HTTPException(status_code=422, detail="Selecione um ciclo de leitura deste clube.")
+    return (
+        payload.title, payload.description, payload.starts_at.isoformat(timespec="minutes"),
+        payload.time_zone, payload.cycle_id, payload.location.strip(), payload.duration_minutes,
+    )
+
+
+def _require_event(conn: sqlite3.Connection, group_id: int, event_id: int) -> sqlite3.Row:
+    event = conn.execute("SELECT * FROM group_events WHERE id=? AND group_id=?", (event_id, group_id)).fetchone()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Evento não encontrado neste clube.")
+    return event
+
+
+@router.get("/events/upcoming")
+def upcoming_events(
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[dict]:
+    now = datetime.now(UTC)
+    rows = conn.execute(
+        """SELECT e.id, e.group_id, e.title, e.starts_at, e.time_zone, g.name AS group_name
+           FROM group_members m JOIN group_events e ON e.group_id=m.group_id
+           JOIN reading_groups g ON g.id=e.group_id
+           WHERE m.user_id=? AND e.canceled_at IS NULL AND e.starts_at>=?""",
+        (user["id"], (now - timedelta(days=1)).isoformat(timespec="minutes")[:16]),
+    )
+    upcoming = []
+    for row in rows:
+        starts_at = _event_start(datetime.fromisoformat(row["starts_at"]), row["time_zone"])
+        if starts_at > now:
+            upcoming.append({**dict(row), "starts_at": starts_at.isoformat()})
+    return sorted(upcoming, key=lambda event: (event["starts_at"], event["id"]))[:5]
 
 
 @router.get("/{group_id}/events")
@@ -355,11 +428,55 @@ def create_group_event(
             conn.execute("BEGIN IMMEDIATE")
         _require_group_host(conn, group_id, user["id"])
         event_id = conn.execute(
-            "INSERT INTO group_events(group_id, title, description, starts_at) VALUES (?, ?, ?, ?)",
-            (group_id, payload.title, payload.description, payload.starts_at.isoformat(timespec="minutes")),
+            """INSERT INTO group_events(group_id, title, description, starts_at, time_zone, cycle_id, location, duration_minutes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (group_id, *_event_values(conn, group_id, payload)),
         ).lastrowid
         event = conn.execute("SELECT * FROM group_events WHERE id=?", (event_id,)).fetchone()
         return _event_payload(conn, event, user["id"])
+
+
+@router.put("/{group_id}/events/{event_id}")
+def update_group_event(
+    group_id: int,
+    event_id: int,
+    payload: GroupEventInput,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_group_host(conn, group_id, user["id"])
+        event = _require_event(conn, group_id, event_id)
+        if event["canceled_at"] or _event_start(datetime.fromisoformat(event["starts_at"]), event["time_zone"]) <= datetime.now(UTC):
+            raise HTTPException(status_code=409, detail="O evento já aconteceu ou foi cancelado.")
+        conn.execute(
+            """UPDATE group_events SET title=?, description=?, starts_at=?, time_zone=?, cycle_id=?, location=?, duration_minutes=?
+               WHERE id=? AND group_id=?""",
+            (*_event_values(conn, group_id, payload, updating=True), event_id, group_id),
+        )
+        return _event_payload(conn, _require_event(conn, group_id, event_id), user["id"])
+
+
+@router.post("/{group_id}/events/{event_id}/cancel")
+def cancel_group_event(
+    group_id: int,
+    event_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        _require_group_host(conn, group_id, user["id"])
+        event = _require_event(conn, group_id, event_id)
+        if event["canceled_at"]:
+            return _event_payload(conn, event, user["id"])
+        if _event_start(datetime.fromisoformat(event["starts_at"]), event["time_zone"]) <= datetime.now(UTC):
+            raise HTTPException(status_code=409, detail="O evento já aconteceu.")
+        conn.execute("UPDATE group_events SET canceled_at=? WHERE id=?", (datetime.now(UTC).isoformat(), event_id))
+        return _event_payload(conn, _require_event(conn, group_id, event_id), user["id"])
 
 
 @router.put("/{group_id}/events/{event_id}/response")
@@ -374,9 +491,9 @@ def respond_group_event(
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
         _require_member(conn, group_id, user["id"])
-        event = conn.execute("SELECT * FROM group_events WHERE id=? AND group_id=?", (event_id, group_id)).fetchone()
-        if not event:
-            raise HTTPException(status_code=404, detail="Evento não encontrado neste clube.")
+        event = _require_event(conn, group_id, event_id)
+        if event["canceled_at"]:
+            raise HTTPException(status_code=409, detail="Este evento foi cancelado.")
         conn.execute(
             """INSERT INTO group_event_responses(event_id, group_id, user_id, response) VALUES (?, ?, ?, ?)
                ON CONFLICT(event_id, user_id) DO UPDATE SET response=excluded.response""",

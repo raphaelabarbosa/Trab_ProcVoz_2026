@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Literal
 
 from pydantic import BaseModel, Field, StrictInt, field_validator
@@ -92,6 +93,20 @@ class GroupEventInput(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(min_length=1, max_length=2000)
     starts_at: datetime
+    time_zone: str | None = Field(default=None, max_length=80)
+    cycle_id: int | None = Field(default=None, gt=0)
+    location: str = Field(default="", max_length=300)
+    duration_minutes: int = Field(default=60, ge=15, le=480)
+
+    @field_validator("time_zone")
+    @classmethod
+    def validate_time_zone(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ValueError, ZoneInfoNotFoundError) as exc:
+                raise ValueError("Informe um fuso horário válido.") from exc
+        return value
 
     @field_validator("title", "description")
     @classmethod

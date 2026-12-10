@@ -167,10 +167,11 @@ export function chatPermissions(group) {
   };
 }
 
-function chatView(group, user, messages, loading, polls) {
+function chatView(group, user, messages, loading, polls, hasOlder) {
   const { disabled, restriction } = chatPermissions(group);
   return `<section class="card club-chat"><div class="section-head"><div><div class="eyebrow">Conversa do clube</div><h2>Chat</h2><p class="muted small">As mensagens ficam disponíveis para os membros deste clube.</p></div>${group.my_role === "host" ? `<button type="button" class="btn btn-ghost btn-compact" data-action="toggle-chat">${group.chat_enabled === false ? "Ativar chat" : "Desativar chat"}</button>` : ""}</div>
-    <div class="chat-messages" role="log" aria-label="Mensagens do clube" aria-live="polite" aria-relevant="additions" data-chat-messages>${chatMessagesView(messages, user.id, loading, polls)}</div>
+    <button type="button" class="btn btn-ghost btn-compact" data-action="older-chat" ${hasOlder ? "" : "hidden"}>Carregar mensagens anteriores</button>
+    <div class="chat-messages" role="log" aria-label="Mensagens do clube" aria-live="polite" aria-relevant="additions" tabindex="0" data-chat-messages>${chatMessagesView(messages, user.id, loading, polls)}</div>
     <p class="small muted" data-chat-status role="status"></p>
     <p class="notice" data-chat-restriction role="status" ${restriction ? "" : "hidden"}>${escapeHtml(restriction)}</p>
     <form data-form="chat-message" class="chat-form"><label for="chat-content">Sua mensagem</label><textarea class="textarea" id="chat-content" name="content" rows="2" maxlength="1000" required placeholder="O que achou do livro até agora?" ${disabled ? "disabled" : ""}></textarea><button type="submit" class="btn btn-primary" ${disabled ? "disabled" : ""}>Enviar</button></form>
@@ -184,6 +185,8 @@ function calendarView(group, events, month, selectedId, loading) {
   const days = new Date(year, monthNumber, 0).getDate();
   const monthLabel = first.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
   const selected = events.find((event) => event.id === selectedId);
+  const selectedTime = selected ? eventLocalValue(selected) : "";
+  const canEdit = selected && !selected.canceled_at && new Date(selected.starts_at_utc || selected.starts_at) > new Date();
   const labels = { going: "Vou", not_going: "Não vou", maybe: "Talvez" };
   return `<section class="card club-calendar">
     <div class="section-head"><div><div class="eyebrow">Agenda do clube</div><h2>Calendário</h2></div>${group.my_role === "host" ? `<button type="button" class="btn btn-primary" data-action="create-event">Adicionar evento</button>` : ""}</div>
@@ -194,15 +197,19 @@ function calendarView(group, events, month, selectedId, loading) {
       ${Array.from({ length: days }, (_, index) => {
         const day = index + 1;
         const date = `${month}-${String(day).padStart(2, "0")}`;
-        const dayEvents = events.filter((event) => event.starts_at.slice(0, 10) === date);
-        return `<div class="calendar-day"><strong>${day}</strong>${dayEvents.map((event) => `<button type="button" class="calendar-event" data-calendar-event="${event.id}" aria-expanded="${event.id === selectedId}">${escapeHtml(event.starts_at.slice(11, 16))} ${escapeHtml(event.title)}</button>`).join("")}</div>`;
+        const dayEvents = events.filter((event) => eventLocalValue(event).slice(0, 10) === date)
+          .sort((a, b) => eventLocalValue(a).localeCompare(eventLocalValue(b)));
+        return `<div class="calendar-day"><strong>${day}</strong>${dayEvents.map((event) => `<button type="button" class="calendar-event" data-calendar-event="${event.id}" aria-expanded="${event.id === selectedId}">${escapeHtml(eventLocalValue(event).slice(11, 16))} ${escapeHtml(event.title)}${event.canceled_at ? " · Cancelado" : ""}</button>`).join("")}</div>`;
       }).join("")}
     </div>
     ${selected ? `<article class="calendar-details" aria-label="Detalhes do evento">
-      <header class="event-details-header"><div><div class="eyebrow">Encontro do clube</div><h3>${escapeHtml(selected.title)}</h3></div><p class="event-date"><span aria-hidden="true">◷</span> ${escapeHtml(formatDate(selected.starts_at))} às ${escapeHtml(selected.starts_at.slice(11, 16))}</p></header>
+      <header class="event-details-header"><div><div class="eyebrow">Encontro do clube</div><h3>${escapeHtml(selected.title)}</h3></div><p class="event-date"><span aria-hidden="true">◷</span> ${escapeHtml(formatDate(selectedTime))} às ${escapeHtml(selectedTime.slice(11, 16))}${selected.duration_minutes ? ` · ${selected.duration_minutes} min` : ""}</p></header>
       <div class="event-details-description"><h4>Sobre o evento</h4><p class="event-description">${escapeHtml(selected.description)}</p></div>
-      <div class="event-attendance"><h4>Você vai?</h4><p class="small muted">Escolha sua resposta. Você pode alterá-la depois.</p><div class="event-responses">${Object.entries(labels).map(([key, label]) => `<button type="button" class="btn ${selected.my_response === key ? "btn-primary" : "btn-ghost"} btn-compact" data-event-response="${key}" data-event-id="${selected.id}" aria-pressed="${selected.my_response === key}">${label} (${selected.responses[key].length})</button>`).join("")}</div></div>
+      ${selected.book_title ? `<p><strong>Leitura</strong> · ${escapeHtml(selected.book_title)}</p>` : ""}
+      ${selected.location ? `<p class="event-description"><strong>Local ou link</strong> · ${escapeHtml(selected.location)}</p>` : ""}
+      ${selected.canceled_at ? '<p role="status" class="notice">Evento cancelado.</p>' : `<div class="event-attendance"><h4>Você vai?</h4><p class="small muted">Escolha sua resposta. Você pode alterá-la depois.</p><div class="event-responses">${Object.entries(labels).map(([key, label]) => `<button type="button" class="btn ${selected.my_response === key ? "btn-primary" : "btn-ghost"} btn-compact" data-event-response="${key}" data-event-id="${selected.id}" aria-pressed="${selected.my_response === key}">${label} (${selected.responses[key].length})</button>`).join("")}</div></div>`}
       <div class="event-participants">${Object.entries(labels).map(([key, label]) => `<div class="event-participant-group"><strong>${label} · ${selected.responses[key].length}</strong><p>${selected.responses[key].length ? selected.responses[key].map((person) => escapeHtml(person.name)).join(", ") : "Ninguém ainda"}</p></div>`).join("")}</div>
+      ${canEdit ? `<div class="card-actions"><button class="btn btn-secondary" data-action="download-event">Baixar para meu calendário</button>${group.my_role === "host" ? '<button class="btn btn-ghost" data-action="edit-event">Editar evento</button><button class="btn btn-ghost" data-action="cancel-event">Cancelar evento</button>' : ""}</div>` : ""}
     </article>` : `<p class="small muted">Selecione um evento no calendário para ver detalhes e responder.</p>`}
   </section>`;
 }
@@ -217,15 +224,29 @@ export function pollModal() {
   </form>`;
 }
 
-export function eventModal() {
-  return `<div class="modal-head"><h2>Adicionar evento</h2></div><form class="activity-form" data-form="create-event">
-    <div class="field"><label for="event-title">Título</label><input class="input" id="event-title" name="title" maxlength="100" required /></div>
-    <div class="field"><label for="event-date">Data e hora</label><input class="input" id="event-date" name="starts_at" type="datetime-local" required /></div>
-    <div class="field"><label for="event-description">Descrição</label><textarea class="textarea" id="event-description" name="description" maxlength="2000" required></textarea></div>
-    <div class="card-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancelar</button><button class="btn btn-primary" type="submit">Criar evento</button></div>
+export function eventModal(group, event = null) {
+  const cycles = new Map([group.current_cycle, ...group.history].filter(Boolean).map((cycle) => [cycle.id, cycle.book.title]));
+  if (event?.cycle_id && !cycles.has(event.cycle_id)) cycles.set(event.cycle_id, event.book_title);
+  const selectedCycle = event ? event.cycle_id : group.current_cycle?.id;
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return `<div class="modal-head"><h2>${event ? "Editar evento" : "Adicionar evento"}</h2></div><form class="activity-form" data-form="create-event" data-group-id="${group.id}" data-event-id="${event?.id ?? ""}">
+    <div class="field"><label for="event-title">Título</label><input class="input" id="event-title" name="title" maxlength="100" value="${escapeHtml(event?.title ?? "")}" required /></div>
+    <div class="field"><label for="event-date">Data e hora</label><input class="input" id="event-date" name="starts_at" type="datetime-local" value="${event ? escapeHtml(eventLocalValue(event)) : ""}" required /><span class="small muted">Fuso do dispositivo: ${escapeHtml(timeZone)}</span></div>
+    <div class="field"><label for="event-duration">Duração em minutos</label><input class="input" id="event-duration" name="duration_minutes" type="number" min="15" max="480" value="${event?.duration_minutes ?? 60}" required /></div>
+    <div class="field"><label for="event-cycle">Leitura</label><select class="select" id="event-cycle" name="cycle_id"><option value="">Sem vínculo com uma leitura</option>${[...cycles].map(([id, title]) => `<option value="${id}" ${id === selectedCycle ? "selected" : ""}>${escapeHtml(title)}</option>`).join("")}</select></div>
+    <div class="field"><label for="event-location">Local ou link</label><input class="input" id="event-location" name="location" value="${escapeHtml(event?.location ?? "")}" maxlength="300" /></div>
+    <div class="field"><label for="event-description">Descrição</label><textarea class="textarea" id="event-description" name="description" maxlength="2000" required>${escapeHtml(event?.description ?? "")}</textarea></div>
+    <div class="card-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Voltar</button><button class="btn btn-primary" type="submit">${event ? "Salvar evento" : "Criar evento"}</button></div>
   </form>`;
 }
 
+export function cancelEventModal(group, event) {
+  return `<div class="modal-head"><h2>Cancelar evento?</h2></div>
+    <p><strong>${escapeHtml(event.title)}</strong> aparecerá como cancelado no calendário.</p>
+    <form data-form="cancel-event" data-group-id="${group.id}" data-event-id="${event.id}">
+      <div class="card-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Voltar</button><button class="btn btn-danger" type="submit">Cancelar evento</button></div>
+    </form>`;
+}
 export function fixedThemesModal(group, themes) {
   return `<div class="modal-head"><h2>Editar temas fixos</h2></div>
     <form class="form" data-form="fixed-themes" data-group-id="${group.id}">
@@ -235,14 +256,14 @@ export function fixedThemesModal(group, themes) {
     </form>`;
 }
 
-export function groupView({ group, user, preview, drawnBook = null, activeTab = "overview", messages = [], messagesLoading = false, polls = [], events = [], eventsLoading = false, calendarMonth = "", calendarEventId = null }) {
+export function groupView({ group, user, preview, drawnBook = null, activeTab = "overview", messages = [], messagesLoading = false, hasOlderMessages = false, polls = [], events = [], eventsLoading = false, calendarMonth = "", calendarEventId = null }) {
   const tabs = [["overview", "Visão geral"], ["chat", "Chat"], ["calendar", "Calendário"], ["ranking", "Ranking"], ["history", "Histórico"], ["members", "Membros"], ...(group.my_role === "host" ? [["admin", "Organização"]] : [])];
   const content = activeTab === "ranking" ? rankingView(group)
-    : activeTab === "chat" ? chatView(group, user, messages, messagesLoading, polls)
+    : activeTab === "chat" ? chatView(group, user, messages, messagesLoading, polls, hasOlderMessages)
     : activeTab === "calendar" ? calendarView(group, events, calendarMonth, calendarEventId, eventsLoading)
     : activeTab === "history" ? historyView(group, user.id)
       : activeTab === "members" ? membersView(group, user)
-        : activeTab === "admin" && group.my_role === "host" ? `<div class="section">${selectionArea(group, preview, drawnBook)}<section class="card"><div class="eyebrow">Configuração do clube</div><h3>Organização</h3><p class="muted small">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_themes?.length ? `<br />Temas: <strong>${group.fixed_themes.map((theme) => escapeHtml(theme.name)).join(", ")}</strong>` : group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</p>${group.theme_mode === "fixed" ? `<button type="button" class="btn btn-secondary" data-action="edit-fixed-themes">Editar temas</button>` : ""}${group.invite_code ? `<p class="notice"><strong>Código de convite:</strong> ${escapeHtml(group.invite_code)}</p>` : ""}<button class="btn btn-danger" data-action="delete-group">Excluir clube</button></section></div>`
+        : activeTab === "admin" && group.my_role === "host" ? `<div class="section">${selectionArea(group, preview, drawnBook)}<section class="card"><div class="eyebrow">Configuração do clube</div><h3>Organização</h3><p class="muted small">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_themes?.length ? `<br />Temas: <strong>${group.fixed_themes.map((theme) => escapeHtml(theme.name)).join(", ")}</strong>` : group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</p>${group.theme_mode === "fixed" ? `<button type="button" class="btn btn-secondary" data-action="edit-fixed-themes">Editar temas</button>` : ""}${group.invite_code ? `<p class="notice"><strong>Código de convite:</strong> ${escapeHtml(group.invite_code)}</p>` : ""}<div class="card-actions">${group.invite_code ? '<button class="btn btn-secondary" data-action="share-invite">Compartilhar convite</button>' : ""}<button class="btn btn-danger" data-action="delete-group">Excluir clube</button></div></section></div>`
           : `<section><div class="section-head"><div><div class="eyebrow">Ciclo atual</div><h2>Livro do mês</h2></div></div>${currentBook(group, user.id)}</section>${group.my_role === "host" ? `<section class="section">${selectionArea(group, preview, drawnBook)}</section>` : ""}${historyView(group, user.id)}`;
   return `<div class="page-enter"><section class="group-intro"><button class="link-button" data-nav="#/clubs">← Todos os clubes</button><div class="group-meta" style="margin-top:22px"><span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span>${group.theme_mode ? `<span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span>` : ""}<span class="badge">${group.members.length} ${group.members.length === 1 ? "participante" : "participantes"}</span></div><div class="eyebrow">Um espaço para compartilhar histórias</div><h2>${escapeHtml(group.name)}</h2><p class="muted">${escapeHtml(group.description || "Um clube para quem ama ler junto.")}</p></section><div class="club-tabs" role="tablist" aria-label="Áreas do clube">${tabs.map(([id, label]) => `<button class="club-tab ${activeTab === id ? "active" : ""}" type="button" data-group-tab="${id}" id="club-tab-${id}" role="tab" aria-controls="club-panel" aria-selected="${activeTab === id}" tabindex="${activeTab === id ? 0 : -1}">${label}</button>`).join("")}</div><div class="${activeTab === "overview" ? "split" : ""}"><div id="club-panel" role="tabpanel" aria-labelledby="club-tab-${activeTab}" tabindex="0">${content}</div>${activeTab === "overview" ? `<aside class="card"><div class="eyebrow">Quem lê com você</div><h3>${group.members.length} ${group.members.length === 1 ? "pessoa" : "pessoas"}</h3><div class="member-list">${group.members.slice(0, 5).map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}</div><button class="link-button" data-group-tab="members">Ver todas as pessoas ↗</button>${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger btn-compact" data-action="delete-group">Excluir clube</button></div>` : ""}</aside>` : ""}</div></div>`;
 }
@@ -260,3 +281,4 @@ export function administrationModal(group, member = null) {
     </form>`;
 }
 
+import { eventLocalValue } from "../calendar.js";
