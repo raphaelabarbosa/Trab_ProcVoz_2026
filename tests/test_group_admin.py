@@ -90,6 +90,36 @@ def test_administration_requires_authentication(admin_api):
     assert client.delete(f"/api/groups/{group_id}/members/{member_id}").status_code == 401
 
 
+def test_member_profile_is_limited_to_people_in_shared_club_and_excludes_private_data(admin_api):
+    client, conn, actor, group_id, host_id, member_id, other_id, _ = admin_api
+    theme_id = conn.execute("SELECT id FROM themes LIMIT 1").fetchone()[0]
+    conn.execute(
+        "INSERT INTO user_theme_preferences(user_id, theme_id) VALUES (?, ?)",
+        (member_id, theme_id),
+    )
+    conn.commit()
+
+    profile = client.get(f"/api/groups/{group_id}/members/{member_id}/profile")
+    assert profile.status_code == 200
+    assert profile.json()["id"] == member_id
+    assert profile.json()["role"] == "member"
+    assert profile.json()["themes"] == [{"id": theme_id, "name": conn.execute(
+        "SELECT name FROM themes WHERE id=?", (theme_id,)
+    ).fetchone()[0]}]
+    assert "email" not in profile.json()
+    assert profile.json()["read_books"] == []
+    conn.execute("INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, 1, '2026-01-02')", (member_id,))
+    conn.commit()
+    history = client.get(f"/api/groups/{group_id}/members/{member_id}/profile").json()["read_books"]
+    assert [(book["id"], book["finished_at"]) for book in history] == [(1, "2026-01-02")]
+    assert client.get(f"/api/groups/{other_id}/members/{member_id}/profile").status_code == 404
+
+    actor["id"] = member_id
+    assert client.get(f"/api/groups/{group_id}/members/{host_id}/profile").status_code == 200
+    del client.app.dependency_overrides[current_user]
+    assert client.get(f"/api/groups/{group_id}/members/{host_id}/profile").status_code == 401
+
+
 def test_fixed_themes_create_edit_validate_and_preserve_current_cycle(admin_api):
     client, conn, actor, group_id, host_id, member_id, other_id, cycle_id = admin_api
     first = conn.execute("SELECT id FROM themes").fetchone()[0]

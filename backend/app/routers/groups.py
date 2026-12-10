@@ -154,6 +154,50 @@ def group_detail(
     return _group_detail(conn, group_id, user["id"])
 
 
+@router.get("/{group_id}/members/{member_id}/profile")
+def group_member_profile(
+    group_id: int,
+    member_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    _require_member(conn, group_id, user["id"])
+    member = conn.execute(
+        """SELECT u.id, u.name, gm.role, gm.joined_at
+           FROM group_members gm JOIN users u ON u.id=gm.user_id
+           WHERE gm.group_id=? AND gm.user_id=?""",
+        (group_id, member_id),
+    ).fetchone()
+    if not member:
+        raise HTTPException(status_code=404, detail="A pessoa não pertence a este clube.")
+    themes = [
+        dict(row)
+        for row in conn.execute(
+            """SELECT t.id, t.name
+               FROM user_theme_preferences p JOIN themes t ON t.id=p.theme_id
+               WHERE p.user_id=? ORDER BY t.name""",
+            (member_id,),
+        ).fetchall()
+    ]
+    read_books = []
+    for row in conn.execute(
+        """SELECT b.id, b.title, b.author, b.page_count, b.cover_url, urb.finished_at,
+                  GROUP_CONCAT(DISTINCT t.name) AS themes
+           FROM user_read_books urb
+           JOIN books b ON b.id=urb.book_id
+           LEFT JOIN book_themes bt ON bt.book_id=b.id
+           LEFT JOIN themes t ON t.id=bt.theme_id
+           WHERE urb.user_id=?
+           GROUP BY b.id, urb.finished_at
+           ORDER BY COALESCE(urb.finished_at, '') DESC, b.title""",
+        (member_id,),
+    ).fetchall():
+        book = dict(row)
+        book["themes"] = book["themes"].split(",") if book["themes"] else []
+        read_books.append(book)
+    return {**dict(member), "themes": themes, "read_books": read_books}
+
+
 @router.put("/{group_id}/fixed-themes")
 def update_fixed_themes(
     group_id: int,

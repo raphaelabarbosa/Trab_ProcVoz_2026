@@ -566,6 +566,10 @@ p { line-height: 1.65; }
 .member-info { min-width: 0; display: flex; align-items: center; gap: 11px; }
 .member-info > div { min-width: 0; }
 .member-info strong, .member-info span { overflow-wrap: anywhere; }
+.member-profile-link { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.member-profile-link:hover { color: var(--brand); text-decoration: underline; }
+.member-history { display: grid; gap: 12px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
+.member-history h3 { margin: 0 0 4px; font-size: 1rem; }
 .empty {
   padding: 42px 30px;
   border: 1px dashed #d4d4d4;

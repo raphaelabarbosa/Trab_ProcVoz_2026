@@ -43,7 +43,7 @@ Perfil para apresentação (dados e interações fictícios):
 - E-mail: `apresentacao@example.com`
 - Senha: `demo1234`
 - Inclui três clubes de exemplo, com os modos Preferências, Fixo e Livre, membros, livros e avaliações no histórico, conversa, enquete e eventos.
-- Para apresentar: abra **Clube de Processamento de Voz** para mostrar conversa, enquete, calendário e progresso; no perfil há cinco livros lidos e duas avaliações. Os clubes **Mistério à Meia-Noite** e **Leituras Diversas** demonstram os modos Fixo e Livre.
+- Para apresentar: abra **Clube de Processamento de Voz** para mostrar conversa, enquete, calendário e progresso; no perfil há cinco livros lidos e duas avaliações. Os clubes **Clube da UFRJ** e **Leituras Diversas** demonstram os modos Fixo e Livre.
 
 Para adicionar esse perfil a um banco local já existente, sem apagar os dados atuais, execute na raiz:
 

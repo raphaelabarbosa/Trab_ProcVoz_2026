@@ -24,6 +24,16 @@ function Test-ProjectPython {
     }
 }
 
+function Test-ProjectTimezone {
+    try {
+        & $venvPython -c "from zoneinfo import ZoneInfo; ZoneInfo('America/Sao_Paulo')" *> $null
+        return ($LASTEXITCODE -eq 0)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Find-Python311 {
     if ($PythonPath) {
         if (Test-Python311 $PythonPath) {
@@ -98,10 +108,12 @@ Para uma instalacao em outro local: .\run_local.ps1 -PythonPath 'C:\caminho\pyth
     & $venvPython -m pip install -r requirements.txt
 }
 
-& $venvPython -c "from zoneinfo import ZoneInfo; ZoneInfo('America/Sao_Paulo')" *> $null
-if ($LASTEXITCODE -ne 0) {
+if (-not (Test-ProjectTimezone)) {
     & $venvPython -m pip install tzdata
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if (-not (Test-ProjectTimezone)) {
+        throw "O fuso America/Sao_Paulo continua indisponivel apos a instalacao de tzdata."
+    }
 }
 
 if (-not (Test-Path ".\database\library.db")) {

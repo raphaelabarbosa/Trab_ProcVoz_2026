@@ -61,6 +61,7 @@ export const endpoints = {
   joinByCode: (inviteCode) => api("/api/groups/join", { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   joinGroup: (groupId, inviteCode = null) => api(`/api/groups/${groupId}/join`, { method: "POST", body: JSON.stringify({ invite_code: inviteCode }) }),
   group: (groupId) => api(`/api/groups/${groupId}`),
+  groupMemberProfile: (groupId, memberId) => api(`/api/groups/${groupId}/members/${memberId}/profile`),
   updateFixedThemes: (groupId, fixedThemeIds) => api(`/api/groups/${groupId}/fixed-themes`, { method: "PUT", body: JSON.stringify({ fixed_theme_ids: fixedThemeIds }) }),
   groupMessages: (groupId, afterId = 0) => api(`/api/groups/${groupId}/messages?after_id=${afterId}`),
   olderGroupMessages: (groupId, beforeId) => api(`/api/groups/${groupId}/messages?before_id=${beforeId}`),

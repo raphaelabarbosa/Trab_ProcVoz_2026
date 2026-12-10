@@ -2,10 +2,10 @@ import { bookCover, escapeHtml, progressBar, themeModeLabel } from "../ui.js?v=2
 import { fixedThemeFields } from "./group-themes.js?v=20261210.1";
 
 function groupCard(group) {
-  const mine = Boolean(group.my_role);
+  const isHost = group.my_role === "host";
   return `
     <article class="card clickable club-card">
-      <div class="club-card-top"><span class="club-symbol" aria-hidden="true">${escapeHtml(group.name.trim().charAt(0).toUpperCase() || "B")}</span><span class="club-card-type">${mine ? "Seu clube" : "Comunidade aberta"}</span></div>
+      <div class="club-card-top"><span class="club-symbol" aria-hidden="true">${escapeHtml(group.name.trim().charAt(0).toUpperCase() || "B")}</span><span class="club-card-type">${isHost ? "Seu clube" : group.my_role ? "Você participa" : "Comunidade aberta"}</span></div>
       <div class="badges">
         <span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span>
         <span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span>
@@ -14,7 +14,7 @@ function groupCard(group) {
       <p class="muted small club-description">${escapeHtml(group.description || "Um espaço para ler e conversar sobre livros.")}</p>
       <p class="small club-meta"><span aria-hidden="true">◉</span> ${group.member_count} ${group.member_count === 1 ? "pessoa" : "pessoas"}${group.fixed_themes?.length ? ` <span aria-hidden="true">·</span> ${group.fixed_themes.map((theme) => escapeHtml(theme.name)).join(", ")}` : group.fixed_theme_name ? ` <span aria-hidden="true">·</span> ${escapeHtml(group.fixed_theme_name)}` : ""}</p>
       <div class="card-actions">
-        ${mine
+        ${group.my_role
           ? `<button class="btn btn-secondary" data-open-group="${group.id}">Acessar clube <span aria-hidden="true">↗</span></button>`
           : `<button class="btn btn-ghost" data-join-group="${group.id}">Participar <span aria-hidden="true">↗</span></button>`}
       </div>

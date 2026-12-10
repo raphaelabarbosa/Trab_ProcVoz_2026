@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawBook } from "../frontend/js/draw.js";
 import { authView } from "../frontend/js/views/auth.js";
-import { administrationModal, chatMessagesView, eventModal, fixedThemesModal, groupView, pollModal } from "../frontend/js/views/group.js";
-import { createGroupModal } from "../frontend/js/views/dashboard.js";
+import { administrationModal, chatMessagesView, eventModal, fixedThemesModal, groupView, memberProfileModal, pollModal } from "../frontend/js/views/group.js";
+import { createGroupModal, dashboardView } from "../frontend/js/views/dashboard.js";
 import { profileView } from "../frontend/js/views/profile.js";
 
 test("cycle reviews are displayed safely and editable only when eligible", () => {
@@ -91,6 +91,41 @@ test("chat moderation controls are restricted to the host and reflect permission
   assert.doesNotMatch(render("members", 2), /data-mute-member/);
 });
 
+test("club names distinguish hosts and other members", () => {
+  const html = dashboardView({
+    user: { id: 1, name: "Ana" },
+    groups: [
+      { id: 1, name: "Organizado por mim", my_role: "host", member_count: 1, visibility: "public", theme_mode: "free" },
+      { id: 2, name: "Onde participo", my_role: "member", member_count: 2, visibility: "public", theme_mode: "free" },
+    ],
+  });
+  assert.match(html, /Seu clube/);
+  assert.match(html, /Você participa/);
+  assert.equal((html.match(/Seu clube/g) || []).length, 1);
+});
+
+test("club member names open a safe profile summary", () => {
+  const group = {
+    id: 4, name: "Clube", my_role: "member", visibility: "public", theme_mode: "free",
+    members: [{ id: 1, name: "<Ana>", role: "host" }, { id: 2, name: "Bia", role: "member" }],
+    history: [], current_cycle: null,
+  };
+  const members = groupView({ group, user: { id: 2 }, activeTab: "members" });
+  assert.match(members, /data-member-profile="1"/);
+  assert.match(members, /&lt;Ana&gt;/);
+  const modal = memberProfileModal({
+    name: "<Ana>", role: "host", joined_at: "2026-12-10",
+    themes: [{ id: 1, name: "<Fantasia>" }],
+    read_books: [{ id: 7, title: "<Dom>", author: "Autor", finished_at: "2026-01-02", themes: ["Clássico"] }],
+  }, "Clube");
+  assert.match(modal, /&lt;Ana&gt;/);
+  assert.match(modal, /&lt;Fantasia&gt;/);
+  assert.match(modal, /Histórico de livros/);
+  assert.match(modal, /&lt;Dom&gt;/);
+  assert.match(modal, /02\/01\/2026/);
+  assert.doesNotMatch(modal, /email/);
+});
+
 test("draws do not repeat before exhausting candidates, including across rounds", () => {
   const books = [1, 2, 3].map((id) => ({ id }));
   const seen = new Set();
@@ -156,6 +191,7 @@ test("ranking tab shows pages, percentage and completion highlight for all membe
   const group = { name: "Clube", my_role: "member", members: [], history: [], current_cycle: cycle };
   const html = groupView({ group, user: { id: 1 }, activeTab: "ranking" });
   assert.match(html, /Ranking de progresso/);
+  assert.match(html, /data-member-profile="1"/);
   assert.match(html, /100 de 100 páginas/);
   assert.match(html, /✓ Concluído/);
   assert.ok(html.indexOf("Ana") < html.indexOf("Pedro"));

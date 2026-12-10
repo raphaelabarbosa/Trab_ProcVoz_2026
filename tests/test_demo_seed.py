@@ -52,6 +52,9 @@ def test_presentation_demo_seed_is_repeatable_and_populates_features(tmp_path, m
         assert conn.execute(
             "SELECT name FROM reading_groups WHERE invite_code='APRESENTA-LIVRE'"
         ).fetchone()[0] == "Leituras Diversas"
+        assert conn.execute(
+            "SELECT name FROM reading_groups WHERE invite_code='APRESENTA-MISTERIO'"
+        ).fetchone()[0] == "Clube da UFRJ"
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         conn.close()

@@ -48,8 +48,9 @@ def seed_demo_data(conn: sqlite3.Connection) -> None:
         INSERT OR IGNORE INTO reading_groups(name, description, host_user_id, visibility, theme_mode, invite_code)
         VALUES (?, ?, ?, 'public', 'rotating_match', ?)
         """,
-        ("Clube Página Aberta", "Um clube de demonstração para testar os fluxos do projeto.", ana_id, invite),
+        ("Clube do Sebo Salada de livros", "Um clube de demonstração para testar os fluxos do projeto.", ana_id, invite),
     )
+    conn.execute("UPDATE reading_groups SET name=? WHERE invite_code=?", ("Clube do Sebo Salada de livros", invite))
     group_id = conn.execute("SELECT id FROM reading_groups WHERE invite_code=?", (invite,)).fetchone()[0]
     conn.execute("INSERT OR IGNORE INTO group_members(group_id, user_id, role) VALUES (?, ?, 'host')", (group_id, ana_id))
     conn.execute("INSERT OR IGNORE INTO group_members(group_id, user_id, role) VALUES (?, ?, 'member')", (group_id, bruno_id))
@@ -146,7 +147,7 @@ def seed_presentation_data(conn: sqlite3.Connection) -> None:
         group_id = conn.execute(
             "SELECT id FROM reading_groups WHERE invite_code=?", (invite_code,)
         ).fetchone()[0]
-        conn.execute("UPDATE reading_groups SET name=? WHERE id=?", (name, group_id))
+        conn.execute("UPDATE reading_groups SET name=?, description=? WHERE id=?", (name, description, group_id))
         if fixed_theme_id:
             conn.execute(
                 "INSERT OR IGNORE INTO group_fixed_themes(group_id, theme_id) VALUES (?, ?)",
@@ -169,12 +170,12 @@ def seed_presentation_data(conn: sqlite3.Connection) -> None:
     groups = {
         "pages": ensure_group(
             "Clube de Processamento de Voz",
-            "Uma roda de leitura para descobrir histórias e conversar sem pressa.",
+            "Clube dos alunos da disciplina de processamento de voz - professor: Fernando Gil",
             "lia", "public", "rotating_match", "APRESENTA-PAGINAS", group_members["pages"],
         ),
         "mystery": ensure_group(
-            "Mistério à Meia-Noite",
-            "Investigações, pistas e boas conversas. Clube privado para a apresentação.",
+            "Clube da UFRJ",
+            "Clube privado",
             "bia", "private", "fixed", "APRESENTA-MISTERIO", group_members["mystery"], "Mistério",
         ),
         "open": ensure_group(

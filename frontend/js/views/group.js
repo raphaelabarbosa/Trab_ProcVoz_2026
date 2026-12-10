@@ -7,10 +7,29 @@ function formatDate(value) {
   return year && month && day ? `${day}/${month}/${year}` : "";
 }
 
+function memberProfileLink(userId, name) {
+  return `<button type="button" class="member-profile-link" data-member-profile="${userId}" aria-haspopup="dialog">${escapeHtml(name)}</button>`;
+}
+
+export function memberProfileModal(profile, groupName) {
+  const role = profile.role === "host" ? "Organizador" : "Membro";
+  const themes = profile.themes.length
+    ? `<div class="badges">${profile.themes.map((theme) => `<span class="badge accent">${escapeHtml(theme.name)}</span>`).join("")}</div>`
+    : `<p class="muted small">Ainda não adicionou temas favoritos.</p>`;
+  const readBooks = profile.read_books || [];
+  return `<div class="modal-head"><div><div class="eyebrow">Perfil no clube</div><h2>${escapeHtml(profile.name)}</h2></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar janela">×</button></div>
+    <p class="muted small">Participante de ${escapeHtml(groupName)} desde ${escapeHtml(formatDate(profile.joined_at))}</p>
+    <div class="badges"><span class="badge">${role}</span></div>
+    <section class="section"><div class="eyebrow">Temas favoritos</div>${themes}</section>
+    <section class="section"><div class="eyebrow">Histórico de livros · ${readBooks.length}</div>${readBooks.length
+      ? `<div class="member-history">${readBooks.map((book) => `<article class="history-book-card">${bookCover(book, false, true)}<div><h3>${escapeHtml(book.title)}</h3><p class="muted small">${escapeHtml(book.author)}${book.finished_at ? ` · lido em ${escapeHtml(formatDate(book.finished_at))}` : ""}</p>${book.themes?.length ? `<div class="badges">${book.themes.map((name) => `<span class="badge">${escapeHtml(name)}</span>`).join("")}</div>` : ""}</div></article>`).join("")}</div>`
+      : `<p class="muted small">Ainda não adicionou livros ao histórico.</p>`}</section>`;
+}
+
 function progressList(cycle) {
   return cycle.progress.map((item) => `
     <div class="progress-row">
-      <span>${escapeHtml(item.name)}</span>
+      ${memberProfileLink(item.user_id, item.name)}
       ${progressBar(item.percentage, `Progresso de ${item.name}`)}
       <strong>${item.percentage}%</strong>
     </div>`).join("");
@@ -115,7 +134,7 @@ function rankingView(group) {
         return `<div class="ranking-row">
           <div class="ranking-position">${index + 1}</div>
           <div class="ranking-main">
-            <div class="ranking-head"><strong>${escapeHtml(item.name)}</strong>${completed ? `<span class="ranking-complete" title="Leitura concluída">✓ Concluído</span>` : ""}</div>
+            <div class="ranking-head">${memberProfileLink(item.user_id, item.name)}${completed ? `<span class="ranking-complete" title="Leitura concluída">✓ Concluído</span>` : ""}</div>
             <div class="ranking-progress">${progressBar(item.percentage, `Progresso de ${item.name}`)}<strong>${item.percentage}%</strong></div>
             <div class="small muted">${item.current_page} de ${cycle.book.page_count} páginas</div>
           </div>
@@ -133,7 +152,7 @@ function historyView(group, userId) {
     const canReview = cycle.has_ended || cycle.is_closed || progress?.completed_at;
     return `<article class="card history-book-card">${bookCover(cycle.book, false, true)}<div><h3>${escapeHtml(cycle.book.title)}</h3><p class="muted small">${escapeHtml(cycle.book.author)} · ${cycle.book.page_count} páginas</p><p class="small"><strong>Início:</strong> ${escapeHtml(formatDate(cycle.created_at))}${cycle.is_closed ? " · ciclo encerrado" : ""}</p>
       <details class="review-details"><summary>Detalhes e avaliações (${reviews.length})</summary>
-        <div class="review-list">${reviews.length ? reviews.map((review) => `<div class="review-item"><strong>${escapeHtml(review.name)}</strong> <span class="review-rating">${review.rating}/5 ★</span>${review.review_text ? `<p>${escapeHtml(review.review_text)}</p>` : ""}</div>`).join("") : `<p class="muted small">Ainda não há avaliações.</p>`}</div>
+        <div class="review-list">${reviews.length ? reviews.map((review) => `<div class="review-item">${memberProfileLink(review.user_id, review.name)} <span class="review-rating">${review.rating}/5 ★</span>${review.review_text ? `<p>${escapeHtml(review.review_text)}</p>` : ""}</div>`).join("") : `<p class="muted small">Ainda não há avaliações.</p>`}</div>
         ${canReview ? `<form class="form review-form" data-form="cycle-review" data-cycle-id="${cycle.id}">
           <div class="field"><label for="rating-${cycle.id}">Sua nota</label><select class="select" id="rating-${cycle.id}" name="rating" required><option value="">Escolha de 1 a 5</option>${[1, 2, 3, 4, 5].map((rating) => `<option value="${rating}" ${mine?.rating === rating ? "selected" : ""}>${rating} ${rating === 1 ? "estrela" : "estrelas"}</option>`).join("")}</select></div>
           <div class="field"><label for="review-${cycle.id}">Sua avaliação (opcional)</label><textarea class="textarea" id="review-${cycle.id}" name="review_text" maxlength="2000">${escapeHtml(mine?.review_text || "")}</textarea></div>
@@ -144,7 +163,11 @@ function historyView(group, userId) {
 }
 
 function membersView(group, user) {
-  return `<section class="card"><div class="section-head"><div><div class="eyebrow">Comunidade</div><h2>${group.members.length} membro(s)</h2></div></div><div class="member-list">${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}${member.chat_muted ? " · Silenciado no chat" : ""}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<div class="member-actions"><button class="btn btn-ghost btn-compact" type="button" data-mute-member="${member.id}" aria-label="${member.chat_muted ? "Reativar mensagens de" : "Silenciar"} ${escapeHtml(member.name)}">${member.chat_muted ? "Reativar" : "Silenciar"}</button><button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button></div>` : ""}</div>`).join("")}</div></section>`;
+  return `<section class="card"><div class="section-head"><div><div class="eyebrow">Comunidade</div><h2>${group.members.length} membro(s)</h2></div></div><div class="member-list">${group.members.map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div>${memberProfileLink(member.id, member.name)}<div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}${member.chat_muted ? " · Silenciado no chat" : ""}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<div class="member-actions"><button class="btn btn-ghost btn-compact" type="button" data-mute-member="${member.id}" aria-label="${member.chat_muted ? "Reativar mensagens de" : "Silenciar"} ${escapeHtml(member.name)}">${member.chat_muted ? "Reativar" : "Silenciar"}</button><button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button></div>` : ""}</div>`).join("")}</div></section>`;
+}
+
+function memberSummary(group, user) {
+  return `<aside class="card"><div class="eyebrow">Quem lê com você</div><h3>${group.members.length} ${group.members.length === 1 ? "pessoa" : "pessoas"}</h3><div class="member-list">${group.members.slice(0, 5).map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div>${memberProfileLink(member.id, member.name)}<div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}</div><button class="link-button" data-group-tab="members">Ver todas as pessoas ↗</button>${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger btn-compact" data-action="delete-group">Excluir clube</button></div>` : ""}</aside>`;
 }
 
 export function chatMessagesView(messages, userId, loading = false, polls = []) {
@@ -153,8 +176,8 @@ export function chatMessagesView(messages, userId, loading = false, polls = []) 
   return messages.map((message) => {
     const poll = polls.find((item) => item.id === message.poll_id);
     return `<article class="chat-message ${message.user_id === userId ? "chat-message-own" : ""}">
-    <div class="chat-message-meta"><strong>${escapeHtml(message.author)}</strong><time datetime="${escapeHtml(message.created_at)}">${escapeHtml(String(message.created_at).replace("T", " ").slice(0, 16))}</time></div>
-    <p>${escapeHtml(message.content)}</p>${message.poll_id ? poll ? `<div class="poll-options" role="group" aria-label="Opções da enquete"><p class="small muted">${poll.multiple ? "Escolha uma ou mais opções" : "Escolha uma opção"}</p>${poll.options.map((option) => `<label class="poll-option"><span><input type="${poll.multiple ? "checkbox" : "radio"}" name="poll-${poll.id}" data-poll-vote="${poll.id}" value="${option.id}" ${option.selected ? "checked" : ""} /> ${escapeHtml(option.text)}</span><span class="small muted">${option.voters.length} voto(s)${option.voters.length ? ` · ${option.voters.map((voter) => escapeHtml(voter.name)).join(", ")}` : ""}</span></label>`).join("")}${poll.options.some((option) => option.selected) ? `<button type="button" class="link-button" data-poll-clear="${poll.id}">Retirar meu voto</button>` : ""}</div>` : `<p class="small muted">Carregando enquete…</p>` : ""}
+    <div class="chat-message-meta">${memberProfileLink(message.user_id, message.author)}<time datetime="${escapeHtml(message.created_at)}">${escapeHtml(String(message.created_at).replace("T", " ").slice(0, 16))}</time></div>
+    <p>${escapeHtml(message.content)}</p>${message.poll_id ? poll ? `<div class="poll-options" role="group" aria-label="Opções da enquete"><p class="small muted">${poll.multiple ? "Escolha uma ou mais opções" : "Escolha uma opção"}</p>${poll.options.map((option) => `<label class="poll-option"><span><input type="${poll.multiple ? "checkbox" : "radio"}" name="poll-${poll.id}" data-poll-vote="${poll.id}" value="${option.id}" ${option.selected ? "checked" : ""} /> ${escapeHtml(option.text)}</span><span class="small muted">${option.voters.length} voto(s)${option.voters.length ? ` · ${option.voters.map((voter) => memberProfileLink(voter.id, voter.name)).join(", ")}` : ""}</span></label>`).join("")}${poll.options.some((option) => option.selected) ? `<button type="button" class="link-button" data-poll-clear="${poll.id}">Retirar meu voto</button>` : ""}</div>` : `<p class="small muted">Carregando enquete…</p>` : ""}
   </article>`;
   }).join("");
 }
@@ -208,7 +231,7 @@ function calendarView(group, events, month, selectedId, loading) {
       ${selected.book_title ? `<p><strong>Leitura</strong> · ${escapeHtml(selected.book_title)}</p>` : ""}
       ${selected.location ? `<p class="event-description"><strong>Local ou link</strong> · ${escapeHtml(selected.location)}</p>` : ""}
       ${selected.canceled_at ? '<p role="status" class="notice">Evento cancelado.</p>' : `<div class="event-attendance"><h4>Você vai?</h4><p class="small muted">Escolha sua resposta. Você pode alterá-la depois.</p><div class="event-responses">${Object.entries(labels).map(([key, label]) => `<button type="button" class="btn ${selected.my_response === key ? "btn-primary" : "btn-ghost"} btn-compact" data-event-response="${key}" data-event-id="${selected.id}" aria-pressed="${selected.my_response === key}">${label} (${selected.responses[key].length})</button>`).join("")}</div></div>`}
-      <div class="event-participants">${Object.entries(labels).map(([key, label]) => `<div class="event-participant-group"><strong>${label} · ${selected.responses[key].length}</strong><p>${selected.responses[key].length ? selected.responses[key].map((person) => escapeHtml(person.name)).join(", ") : "Ninguém ainda"}</p></div>`).join("")}</div>
+      <div class="event-participants">${Object.entries(labels).map(([key, label]) => `      <div class="event-participant-group"><strong>${label} · ${selected.responses[key].length}</strong><p>${selected.responses[key].length ? selected.responses[key].map((person) => memberProfileLink(person.id, person.name)).join(", ") : "Ninguém ainda"}</p></div>`).join("")}</div>
       ${canEdit ? `<div class="card-actions"><button class="btn btn-secondary" data-action="download-event">Baixar para meu calendário</button>${group.my_role === "host" ? '<button class="btn btn-ghost" data-action="edit-event">Editar evento</button><button class="btn btn-ghost" data-action="cancel-event">Cancelar evento</button>' : ""}</div>` : ""}
     </article>` : `<p class="small muted">Selecione um evento no calendário para ver detalhes e responder.</p>`}
   </section>`;
@@ -265,7 +288,20 @@ export function groupView({ group, user, preview, drawnBook = null, activeTab = 
       : activeTab === "members" ? membersView(group, user)
         : activeTab === "admin" && group.my_role === "host" ? `<div class="section">${selectionArea(group, preview, drawnBook)}<section class="card"><div class="eyebrow">Configuração do clube</div><h3>Organização</h3><p class="muted small">Modo do clube: <strong>${escapeHtml(themeModeLabel(group.theme_mode))}</strong>${group.fixed_themes?.length ? `<br />Temas: <strong>${group.fixed_themes.map((theme) => escapeHtml(theme.name)).join(", ")}</strong>` : group.fixed_theme ? `<br />Tema: <strong>${escapeHtml(group.fixed_theme.name)}</strong>` : ""}</p>${group.theme_mode === "fixed" ? `<button type="button" class="btn btn-secondary" data-action="edit-fixed-themes">Editar temas</button>` : ""}${group.invite_code ? `<p class="notice"><strong>Código de convite:</strong> ${escapeHtml(group.invite_code)}</p>` : ""}<div class="card-actions">${group.invite_code ? '<button class="btn btn-secondary" data-action="share-invite">Compartilhar convite</button>' : ""}<button class="btn btn-danger" data-action="delete-group">Excluir clube</button></div></section></div>`
           : `<section><div class="section-head"><div><div class="eyebrow">Ciclo atual</div><h2>Livro do mês</h2></div></div>${currentBook(group, user.id)}</section>${group.my_role === "host" ? `<section class="section">${selectionArea(group, preview, drawnBook)}</section>` : ""}${historyView(group, user.id)}`;
-  return `<div class="page-enter"><section class="group-intro"><button class="link-button" data-nav="#/clubs">← Todos os clubes</button><div class="group-meta" style="margin-top:22px"><span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span>${group.theme_mode ? `<span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span>` : ""}<span class="badge">${group.members.length} ${group.members.length === 1 ? "participante" : "participantes"}</span></div><div class="eyebrow">Um espaço para compartilhar histórias</div><h2>${escapeHtml(group.name)}</h2><p class="muted">${escapeHtml(group.description || "Um clube para quem ama ler junto.")}</p></section><div class="club-tabs" role="tablist" aria-label="Áreas do clube">${tabs.map(([id, label]) => `<button class="club-tab ${activeTab === id ? "active" : ""}" type="button" data-group-tab="${id}" id="club-tab-${id}" role="tab" aria-controls="club-panel" aria-selected="${activeTab === id}" tabindex="${activeTab === id ? 0 : -1}">${label}</button>`).join("")}</div><div class="${activeTab === "overview" ? "split" : ""}"><div id="club-panel" role="tabpanel" aria-labelledby="club-tab-${activeTab}" tabindex="0">${content}</div>${activeTab === "overview" ? `<aside class="card"><div class="eyebrow">Quem lê com você</div><h3>${group.members.length} ${group.members.length === 1 ? "pessoa" : "pessoas"}</h3><div class="member-list">${group.members.slice(0, 5).map((member) => `<div class="member"><div class="member-info"><span class="avatar">${escapeHtml(initials(member.name))}</span><div><strong>${escapeHtml(member.name)}</strong><div class="small muted">${member.role === "host" ? "Organizador" : "Membro"}</div></div></div>${member.id === user.id ? `<span class="badge">Você</span>` : group.my_role === "host" && member.role !== "host" ? `<button class="btn btn-danger btn-compact" data-remove-member="${member.id}" aria-label="Remover ${escapeHtml(member.name)} do clube">Remover</button>` : ""}</div>`).join("")}</div><button class="link-button" data-group-tab="members">Ver todas as pessoas ↗</button>${group.my_role === "host" ? `<div class="card-actions"><button class="btn btn-danger btn-compact" data-action="delete-group">Excluir clube</button></div>` : ""}</aside>` : ""}</div></div>`;
+  return `<div class="page-enter">
+    <section class="group-intro">
+      <button class="link-button" data-nav="#/clubs">← Todos os clubes</button>
+      <div class="group-meta" style="margin-top:22px"><span class="badge">${group.visibility === "public" ? "Público" : "Privado"}</span>${group.theme_mode ? `<span class="badge accent">${escapeHtml(themeModeLabel(group.theme_mode))}</span>` : ""}<span class="badge">${group.members.length} ${group.members.length === 1 ? "participante" : "participantes"}</span></div>
+      <div class="eyebrow">Um espaço para compartilhar histórias</div>
+      <h2>${escapeHtml(group.name)}</h2>
+      <p class="muted">${escapeHtml(group.description || "Um clube para quem ama ler junto.")}</p>
+    </section>
+    <div class="club-tabs" role="tablist" aria-label="Áreas do clube">${tabs.map(([id, label]) => `<button class="club-tab ${activeTab === id ? "active" : ""}" type="button" data-group-tab="${id}" id="club-tab-${id}" role="tab" aria-controls="club-panel" aria-selected="${activeTab === id}" tabindex="${activeTab === id ? 0 : -1}">${label}</button>`).join("")}</div>
+    <div class="${activeTab === "overview" ? "split" : ""}">
+      <div id="club-panel" role="tabpanel" aria-labelledby="club-tab-${activeTab}" tabindex="0">${content}</div>
+      ${activeTab === "overview" ? memberSummary(group, user) : ""}
+    </div>
+  </div>`;
 }
 
 export function administrationModal(group, member = null) {

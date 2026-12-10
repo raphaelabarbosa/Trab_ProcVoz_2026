@@ -1,11 +1,11 @@
-import { endpoints, session } from "./api.js?v=20261210.10";
+import { endpoints, session } from "./api.js?v=20261210.11";
 import { resetGroupSelection, resetPrivateState, state } from "./state.js?v=20261210.10";
 import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261210.8";
 import { eventCalendar, eventLocalValue } from "./calendar.js";
 import { drawBook } from "./draw.js?v=20261029.1";
 import { authView } from "./views/auth.js?v=20261210.10";
-import { createGroupModal, dashboardView, joinCodeModal, shareInviteModal } from "./views/dashboard.js?v=20261210.10";
-import { administrationModal, cancelEventModal, chatMessagesView, chatPermissions, eventModal, fixedThemesModal, groupView, pollModal } from "./views/group.js?v=20261210.10";
+import { createGroupModal, dashboardView, joinCodeModal, shareInviteModal } from "./views/dashboard.js?v=20261210.11";
+import { administrationModal, cancelEventModal, chatMessagesView, chatPermissions, eventModal, fixedThemesModal, groupView, memberProfileModal, pollModal } from "./views/group.js?v=20261210.12";
 import { bookDetailModal, exploreView } from "./views/explore.js?v=20261210.10";
 import { profileView } from "./views/profile.js?v=20261210.10";
 import { helpView } from "./views/help.js?v=20261210.8";
@@ -448,6 +448,22 @@ document.addEventListener("click", async (event) => {
   const clearPoll = event.target.closest("[data-poll-clear]");
   if (clearPoll && state.currentGroup && state.groupTab === "chat") {
     await submitPollVote(Number(clearPoll.dataset.pollClear), []);
+    return;
+  }
+  const memberProfile = event.target.closest("[data-member-profile]");
+  if (memberProfile && state.currentGroup) {
+    const groupId = state.currentGroup.id;
+    try {
+      memberProfile.disabled = true;
+      const profile = await endpoints.groupMemberProfile(groupId, Number(memberProfile.dataset.memberProfile));
+      if (state.currentGroup?.id === groupId && route().name === "group" && route().id === groupId) {
+        modal(memberProfileModal(profile, state.currentGroup.name));
+      }
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      if (memberProfile.isConnected) memberProfile.disabled = false;
+    }
     return;
   }
   const calendarStep = event.target.closest("[data-calendar-step]");
