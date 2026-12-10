@@ -95,6 +95,7 @@ O índice de documentação está em [`docs/README.md`](./docs/README.md). Guias
 |---|---|---|
 | `BOOKCLUB_DB_PATH` | `database/library.db` | Caminho do arquivo SQLite. |
 | `BOOKCLUB_SEED_DEMO` | `1` | Use `0` para não criar as contas/clube de demonstração. |
+| `BOOKCLUB_EVENT_TIMEZONE` | `America/Sao_Paulo` | Fuso usado para interpretar eventos antigos ou criados pela API sem fuso informado. |
 
 ## Testes
 
@@ -110,7 +111,9 @@ Detalhes e execução local em [`tests/README.md`](./tests/README.md).
 - Preferências de temas e histórico de livros lidos.
 - Clubes públicos e privados com host e membros.
 - Chat com enquetes criadas pelo host, com votação simples ou múltipla.
-- Calendário de eventos do clube, com detalhes e respostas de presença.
+- Calendário de eventos do clube com presença, edição, cancelamento, exportação `.ics` e próximos encontros na página inicial.
+- Convites por link ou código para clubes privados.
+- Lista pessoal **Quero ler**, com remoção automática ao marcar o livro como lido.
 - Tema livre, tema fixo ou tema baseado nos gostos do grupo.
 - Seleção de livro removendo obras já lidas por qualquer membro.
 - Releitura quando não houver livro inédito elegível.
@@ -123,6 +126,6 @@ Detalhes e execução local em [`tests/README.md`](./tests/README.md).
 - Frontend: HTML, CSS e JavaScript modular.
 - Backend: FastAPI/Python.
 - Banco: SQLite.
-- Catálogo externo: Open Library (busca sob demanda).
+- Catálogo externo: Open Library para busca sob demanda e Skoob para importação de livros lidos.
 - Testes: pytest.
 - Deploy: Docker Compose + Cloudflare Quick Tunnel.

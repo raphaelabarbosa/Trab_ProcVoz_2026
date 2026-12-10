@@ -7,20 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from ..db import get_db
 from ..deps import current_user
 from ..schemas import ProfileUpdateInput, SkoobImportInput, SkoobPublicImportInput
-from ..services.book_import import persist_open_library_book
 from ..services.skoob import SkoobAuthError, SkoobUnavailableError, fetch_read_books
 from ..services.skoob_public import SkoobPublicProfileError, fetch_public_read_books
 
 
 router = APIRouter(prefix="/api/users", tags=["users"])
-
-
-def _mark_book_read(conn: sqlite3.Connection, user_id: int, book_id: int) -> bool:
-    exists = conn.execute("SELECT 1 FROM user_read_books WHERE user_id=? AND book_id=?", (user_id, book_id)).fetchone()
-    if exists:
-        return False
-    conn.execute("INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, DATE('now'))", (user_id, book_id))
-    return True
 
 
 def _profile(conn: sqlite3.Connection, user: sqlite3.Row) -> dict:
@@ -118,20 +109,45 @@ def my_cycle_reviews(
     )]
 
 
-@router.post("/me/read-books/{book_id}", status_code=status.HTTP_201_CREATED)
-def add_read_book(
+@router.get("/me/wishlist")
+def get_wishlist(
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[dict]:
+    return [dict(row) for row in conn.execute(
+        """SELECT b.id, b.title, b.author, b.page_count, b.cover_url, w.added_at
+           FROM user_wishlist w JOIN books b ON b.id=w.book_id
+           WHERE w.user_id=? ORDER BY w.added_at DESC, b.title, b.id""",
+        (user["id"],),
+    )]
+
+
+@router.put("/me/wishlist/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
+def save_wishlist_book(
     book_id: int,
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
-) -> dict:
-    if not conn.execute("SELECT 1 FROM books WHERE id=?", (book_id,)).fetchone():
-        raise HTTPException(status_code=404, detail="Livro não encontrado.")
-    conn.execute(
-        "INSERT OR REPLACE INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, DATE('now'))",
-        (user["id"], book_id),
-    )
-    conn.commit()
-    return {"ok": True, "book_id": book_id}
+) -> Response:
+    user_id = user["id"]
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT 1 FROM books WHERE id=?", (book_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Livro não encontrado.")
+        if conn.execute("SELECT 1 FROM user_read_books WHERE user_id=? AND book_id=?", (user_id, book_id)).fetchone():
+            raise HTTPException(status_code=409, detail="Este livro já está no seu histórico.")
+        conn.execute("INSERT OR IGNORE INTO user_wishlist(user_id, book_id) VALUES (?, ?)", (user_id, book_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/me/wishlist/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_wishlist_book(
+    book_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    with conn:
+        conn.execute("DELETE FROM user_wishlist WHERE user_id=? AND book_id=?", (user["id"], book_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/me/read-books/import-skoob")
@@ -147,89 +163,7 @@ def import_skoob_read_books(
     except SkoobUnavailableError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    created_books = 0
-    marked_read = 0
-    already_read = 0
-    skipped = 0
-
-    for imported in skoob_books:
-        existing = conn.execute(
-            """
-            SELECT id FROM books
-            WHERE external_source='skoob' AND external_id=?
-            LIMIT 1
-            """,
-            (imported["external_id"],),
-        ).fetchone()
-
-        if not existing and imported["isbn"]:
-            existing = conn.execute(
-                "SELECT id FROM books WHERE isbn=? AND COALESCE(external_source, '') <> 'seed' LIMIT 1",
-                (imported["isbn"],),
-            ).fetchone()
-
-        if not existing:
-            existing = conn.execute(
-                """
-                SELECT id FROM books
-                WHERE LOWER(TRIM(title))=LOWER(TRIM(?))
-                  AND LOWER(TRIM(author))=LOWER(TRIM(?))
-                  AND COALESCE(external_source, '') <> 'seed'
-                LIMIT 1
-                """,
-                (imported["title"], imported["author"]),
-            ).fetchone()
-
-        if existing:
-            book_id = existing["id"]
-        else:
-            if not imported["page_count"]:
-                skipped += 1
-                continue
-            cur = conn.execute(
-                """
-                INSERT INTO books(title, author, page_count, isbn, cover_url, external_source, external_id)
-                VALUES (?, ?, ?, ?, ?, 'skoob', ?)
-                """,
-                (
-                    imported["title"],
-                    imported["author"],
-                    imported["page_count"],
-                    imported["isbn"],
-                    imported["cover_url"],
-                    imported["external_id"],
-                ),
-            )
-            book_id = cur.lastrowid
-            created_books += 1
-
-        current = conn.execute(
-            "SELECT finished_at FROM user_read_books WHERE user_id=? AND book_id=?",
-            (user["id"], book_id),
-        ).fetchone()
-        if current:
-            already_read += 1
-            if not current["finished_at"] and imported["finished_at"]:
-                conn.execute(
-                    "UPDATE user_read_books SET finished_at=? WHERE user_id=? AND book_id=?",
-                    (imported["finished_at"], user["id"], book_id),
-                )
-            continue
-
-        conn.execute(
-            "INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, ?)",
-            (user["id"], book_id, imported["finished_at"]),
-        )
-        marked_read += 1
-
-    conn.commit()
-    return {
-        "found": len(skoob_books),
-        "created_books": created_books,
-        "marked_read": marked_read,
-        "already_read": already_read,
-        "skipped": skipped,
-    }
+    return _save_skoob_books(conn, user["id"], skoob_books)
 
 
 @router.post("/me/read-books/import-skoob-public")
@@ -244,18 +178,86 @@ def import_skoob_public_read_books(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SkoobUnavailableError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    marked_read = 0
-    for item in imported:
-        if not item["page_count"]:
-            continue
-        existing, _ = persist_open_library_book(conn, {
-            **item,
-            "external_id": f"skoob-public-{item['external_id']}",
-            "theme_names": [],
-        })
-        marked_read += int(_mark_book_read(conn, user["id"], existing["id"]))
+    return _save_skoob_books(conn, user["id"], imported)
+
+
+def _find_skoob_book(conn: sqlite3.Connection, user_id: int, book: dict) -> sqlite3.Row | None:
+    existing = conn.execute(
+        """SELECT b.id FROM books b
+           LEFT JOIN user_read_books r ON r.book_id=b.id AND r.user_id=?
+           WHERE (b.external_source='skoob' AND b.external_id=?)
+              OR (b.external_source='openlibrary' AND b.external_id=?)
+           ORDER BY r.book_id IS NULL, b.external_source<>'skoob', b.id LIMIT 1""",
+        (user_id, book["external_id"], f"skoob-public-{book['external_id']}"),
+    ).fetchone()
+    if existing:
+        return existing
+    if book["isbn"]:
+        existing = conn.execute(
+            "SELECT id FROM books WHERE isbn=? AND COALESCE(external_source, '') <> 'seed' ORDER BY id LIMIT 1",
+            (book["isbn"],),
+        ).fetchone()
+        if existing:
+            return existing
+    return conn.execute(
+        """SELECT id FROM books
+           WHERE LOWER(TRIM(title))=LOWER(TRIM(?)) AND LOWER(TRIM(author))=LOWER(TRIM(?))
+             AND COALESCE(external_source, '') <> 'seed'
+           ORDER BY id LIMIT 1""",
+        (book["title"], book["author"]),
+    ).fetchone()
+
+
+def _save_skoob_books(conn: sqlite3.Connection, user_id: int, books: list[dict]) -> dict:
+    counts = {"found": len(books), "created_books": 0, "marked_read": 0, "already_read": 0, "skipped": 0}
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for book in books:
+            existing = _find_skoob_book(conn, user_id, book)
+            if existing:
+                book_id = existing["id"]
+            elif book["page_count"]:
+                book_id = conn.execute(
+                    """INSERT INTO books(title, author, page_count, isbn, cover_url, external_source, external_id)
+                       VALUES (?, ?, ?, ?, ?, 'skoob', ?)""",
+                    (book["title"], book["author"], book["page_count"], book["isbn"], book["cover_url"], book["external_id"]),
+                ).lastrowid
+                counts["created_books"] += 1
+            else:
+                counts["skipped"] += 1
+                continue
+
+            inserted = conn.execute(
+                """INSERT INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, ?)
+                   ON CONFLICT(user_id, book_id) DO NOTHING""",
+                (user_id, book_id, book["finished_at"]),
+            )
+            if inserted.rowcount:
+                counts["marked_read"] += 1
+            else:
+                counts["already_read"] += 1
+                if book["finished_at"]:
+                    conn.execute(
+                        "UPDATE user_read_books SET finished_at=? WHERE user_id=? AND book_id=? AND finished_at IS NULL",
+                        (book["finished_at"], user_id, book_id),
+                    )
+    return counts
+
+
+@router.post("/me/read-books/{book_id}", status_code=status.HTTP_201_CREATED)
+def add_read_book(
+    book_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    if not conn.execute("SELECT 1 FROM books WHERE id=?", (book_id,)).fetchone():
+        raise HTTPException(status_code=404, detail="Livro não encontrado.")
+    conn.execute(
+        "INSERT OR REPLACE INTO user_read_books(user_id, book_id, finished_at) VALUES (?, ?, DATE('now'))",
+        (user["id"], book_id),
+    )
     conn.commit()
-    return {"found": len(imported), "marked_read": marked_read}
+    return {"ok": True, "book_id": book_id}
 
 
 @router.delete("/me/read-books/{book_id}", status_code=status.HTTP_204_NO_CONTENT)

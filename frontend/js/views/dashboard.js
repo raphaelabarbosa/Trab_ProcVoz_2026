@@ -35,7 +35,23 @@ function featuredReading(group, user) {
   </section>`;
 }
 
-export function dashboardView({ user, groups, featuredGroup = null, readBookCount = 0, clubsOnly = false }) {
+function upcomingMeetings(events) {
+  if (!events.length) return "";
+  const format = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "short" });
+  return `<section class="section" aria-labelledby="upcoming-meetings">
+    <div class="section-head"><h2 id="upcoming-meetings">Próximos encontros</h2></div>
+    <div class="agenda-list">${events.map((event) => {
+      const date = new Date(event.starts_at);
+      const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      return `<article class="card upcoming-meeting">
+        <div><h3>${escapeHtml(event.title)}</h3><p class="muted small">${escapeHtml(event.group_name)} · <time datetime="${escapeHtml(event.starts_at)}">${escapeHtml(format.format(date))}</time></p></div>
+        <a class="btn btn-secondary btn-compact" href="#/group/${event.group_id}/calendar/${month}/${event.id}">Ver na agenda</a>
+      </article>`;
+    }).join("")}</div>
+  </section>`;
+}
+
+export function dashboardView({ user, groups, featuredGroup = null, readBookCount = 0, clubsOnly = false, upcoming = [] }) {
   const mine = groups.filter((group) => group.my_role);
   const discover = groups.filter((group) => !group.my_role);
   return `<div class="page-enter">
@@ -71,6 +87,7 @@ export function dashboardView({ user, groups, featuredGroup = null, readBookCoun
       </section>
       `}
     ${clubsOnly ? "" : featuredReading(featuredGroup, user)}
+    ${clubsOnly ? "" : upcomingMeetings(upcoming)}
 
     <section class="section">
       <div class="section-head"><div><div class="eyebrow">Onde a leitura acontece</div><h2>Meus clubes</h2></div><span class="section-count">${mine.length} ${mine.length === 1 ? "clube" : "clubes"}</span></div>
@@ -97,13 +114,23 @@ export function createGroupModal(themes) {
     </form>`;
 }
 
-export function joinCodeModal() {
+export function joinCodeModal(code = "") {
   return `
     <div class="modal-head"><div><div class="eyebrow">Clube privado</div><h2>Entrar com código</h2></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar janela">×</button></div>
     <form class="form" data-form="join-code">
-      <div class="field"><label for="invite-code">Código de convite</label><input class="input" id="invite-code" name="invite_code" required maxlength="64" autocomplete="off" placeholder="Cole o código enviado pelo host" /></div>
+      <div class="field"><label for="invite-code">Código de convite</label><input class="input" id="invite-code" name="invite_code" required maxlength="64" autocomplete="off" value="${escapeHtml(code)}" placeholder="Cole o código enviado pelo host" /></div>
       <p class="muted small">Peça o código ao host do clube. Depois de entrar, o grupo passa a aparecer na sua lista.</p>
       <button class="btn btn-primary" type="submit">Entrar no clube</button>
     </form>`;
+}
+
+export function shareInviteModal(link) {
+  return `<div class="modal-head"><h2>Compartilhar convite</h2></div>
+    <p>Quem tiver o link poderá solicitar entrada usando o código já preenchido.</p>
+    <div class="field"><label for="share-invite-link">Link do clube</label><input class="input" id="share-invite-link" readonly value="${escapeHtml(link)}"></div>
+    <div class="card-actions">
+      <button class="btn btn-ghost" type="button" data-action="close-modal">Fechar</button>
+      <button class="btn btn-primary" type="button" data-action="copy-invite">Copiar link</button>
+    </div>`;
 }
 

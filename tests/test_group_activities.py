@@ -1,8 +1,10 @@
 import sqlite3
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from database.init_db import migrate
 from tests.test_group_admin import admin_api
-from tests.test_selection import ROOT
+from tests.test_selection import ROOT, prepare_group
 
 
 def test_polls_appear_in_chat_and_members_can_change_votes(admin_api):
@@ -14,6 +16,8 @@ def test_polls_appear_in_chat_and_members_can_change_votes(admin_api):
     options = [option["id"] for option in poll["options"]]
     assert client.get(f"/api/groups/{group_id}/messages").json()[-1]["poll_id"] == poll["id"]
     assert client.get(f"/api/groups/{group_id}/messages").json()[-1]["content"] == "Qual livro?"
+    assert client.get(url, params={"message_ids": poll["message_id"]}).json() == [poll]
+    assert client.get(url, params={"message_ids": -1}).status_code == 422
     vote_url = f"{url}/{poll['id']}/vote"
     actor["id"] = member_id
     assert client.post(url, json={"question": "Outro", "options": ["A", "B"]}).status_code == 403
@@ -92,3 +96,62 @@ def test_migration_adds_activities_to_existing_database():
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"group_polls", "group_poll_options", "group_poll_votes", "group_events", "group_event_responses"} <= tables
     conn.close()
+
+
+def test_updating_calendar_preserves_responses_and_canceling_hides_upcoming(admin_api):
+    client, _, actor, group_id, host_id, member_id, other_id, cycle_id = admin_api
+    base = f"/api/groups/{group_id}/events"
+    future = (datetime.now(UTC) + timedelta(days=2)).replace(hour=19, minute=30, second=0, microsecond=0)
+    payload = {
+        "title": "Conversa", "description": "Traga suas perguntas.", "location": "Biblioteca",
+        "cycle_id": cycle_id, "starts_at": future.strftime("%Y-%m-%dT%H:%M"),
+        "time_zone": "America/New_York", "duration_minutes": 90,
+    }
+    assert client.post(f"/api/groups/{other_id}/events", json=payload).status_code == 422
+    created = client.post(base, json=payload)
+    assert created.status_code == 201, created.text
+    event = created.json()
+    expected = future.replace(tzinfo=ZoneInfo("America/New_York")).astimezone(UTC)
+    assert datetime.fromisoformat(event["starts_at_utc"]) == expected
+    assert event["book_title"] == "Leitura atual"
+    assert event["duration_minutes"] == 90
+    path = f"{base}/{event['id']}"
+
+    actor["id"] = member_id
+    assert client.put(f"{path}/response", json={"response": "going"}).status_code == 200
+    assert client.put(path, json=payload).status_code == 403
+    assert client.post(f"{path}/cancel").status_code == 403
+    assert [item["id"] for item in client.get("/api/groups/events/upcoming").json()] == [event["id"]]
+
+    actor["id"] = host_id
+    updated = client.put(path, json={**payload, "location": "Sala 2"}).json()
+    assert updated["location"] == "Sala 2"
+    assert updated["responses"]["going"][0]["id"] == member_id
+    canceled = client.post(f"{path}/cancel").json()
+    assert canceled["canceled_at"]
+    assert client.post(f"{path}/cancel").json() == canceled
+    assert client.get("/api/groups/events/upcoming").json() == []
+    assert client.put(path, json=payload).status_code == 409
+    assert client.put(f"{path}/response", json={"response": "going"}).status_code == 409
+
+
+def test_migration_keeps_legacy_events_responses_and_theme_preferences():
+    with sqlite3.connect(":memory:") as conn:
+        conn.executescript((ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+        group_id, host_id, _ = prepare_group(conn)
+        theme_id = conn.execute("SELECT id FROM themes WHERE name='Fantasia'").fetchone()[0]
+        conn.execute("INSERT INTO user_theme_preferences VALUES (?, ?)", (host_id, theme_id))
+        event_id = conn.execute(
+            "INSERT INTO group_events(group_id, title, description, starts_at) VALUES (?, 'Encontro', 'Leitura', '2027-02-14T19:30')",
+            (group_id,),
+        ).lastrowid
+        conn.execute("INSERT INTO group_event_responses VALUES (?, ?, ?, 'going')", (event_id, group_id, host_id))
+        for column in ("time_zone", "cycle_id", "location", "duration_minutes", "canceled_at"):
+            conn.execute(f"ALTER TABLE group_events DROP COLUMN {column}")
+        migrate(conn)
+        migrate(conn)
+        assert conn.execute("SELECT starts_at, duration_minutes FROM group_events").fetchone() == ("2027-02-14T19:30", 60)
+        assert conn.execute("SELECT response FROM group_event_responses").fetchone() == ("going",)
+        assert conn.execute("SELECT theme_id FROM user_theme_preferences WHERE user_id=?", (host_id,)).fetchone() == (theme_id,)
+        assert conn.execute("SELECT COUNT(*) FROM themes").fetchone() == (30,)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

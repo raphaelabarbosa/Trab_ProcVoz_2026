@@ -61,6 +61,9 @@ def test_chat_incremental_pages_are_ordered_without_duplicates(admin_api):
     all_messages = first + second + third
     assert [item["content"] for item in all_messages] == [str(index) for index in range(1, 205)]
     assert len({item["id"] for item in all_messages}) == len(all_messages)
+    earlier = client.get(f"/api/groups/{group_id}/messages?before_id={latest[0]['id']}").json()
+    assert [item["content"] for item in earlier] == [str(index) for index in range(5, 105)]
+    assert client.get(f"/api/groups/{group_id}/messages?after_id=1&before_id=5").status_code == 422
 
 
 def test_deleting_club_cascades_chat_messages_only_for_that_club(admin_api):

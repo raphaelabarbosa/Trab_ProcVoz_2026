@@ -4,7 +4,7 @@ Este documento também registra as melhorias de temas fixos e avaliações de le
 
 ## Chat e moderação
 
-- Membros do clube podem ler o histórico e enviar mensagens de até 1.000 caracteres.
+- Membros do clube podem ler o histórico em páginas e enviar mensagens de até 1.000 caracteres.
 - O host pode desativar o envio pelos demais membros e reativá-lo depois. Mesmo desativado, o host pode enviar mensagens e criar enquetes; o histórico permanece visível.
 - Na aba **Membros**, o host pode silenciar ou reativar cada membro. O silenciamento impede novas mensagens, mas não impede a leitura do chat, votos em enquetes ou respostas a eventos.
 - A verificação de associação ao clube e das permissões ocorre no servidor, inclusive para chamadas diretas à API. A interface atualiza mensagens e permissões periodicamente enquanto o chat está visível.
@@ -17,9 +17,10 @@ Este documento também registra as melhorias de temas fixos e avaliações de le
 
 ## Calendário
 
-- A aba **Calendário** mostra os eventos por mês. O host cria eventos com título, descrição, data e hora; clicar no evento exibe ou recolhe seus detalhes.
+- A aba **Calendário** mostra os eventos por mês. O host pode criar, editar e cancelar encontros futuros, vinculá-los a uma leitura e registrar duração e local.
 - Os membros podem responder **Vou**, **Não vou** ou **Talvez** e alterar a resposta. Os detalhes mostram as contagens e os nomes em cada categoria.
-- A data e a hora são armazenadas como horário local, sem fuso horário, com precisão de minutos; não há conversão automática entre fusos.
+- Novos eventos guardam o fuso do dispositivo de quem os agenda. Eventos antigos usam `BOOKCLUB_EVENT_TIMEZONE`, com padrão `America/Sao_Paulo`. A interface mostra os horários no fuso de quem consulta a agenda.
+- Os próximos encontros aparecem na página inicial e podem ser baixados em formato `.ics`.
 
 ## Implementação e persistência
 

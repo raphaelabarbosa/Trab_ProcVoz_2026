@@ -1,6 +1,6 @@
 import { escapeHtml } from "../ui.js?v=20261111.1";
 
-export function authView({ mode, themes }) {
+export function authView({ mode, themes, hasInvite = false }) {
   const register = mode === "register";
   return `
     <div class="auth-layout">
@@ -20,6 +20,7 @@ export function authView({ mode, themes }) {
           <div class="eyebrow">${register ? "Comece por aqui" : "Que bom ter você de volta"}</div>
           <h2>${register ? "Crie sua conta." : "Entre e fique à vontade."}</h2>
           <p class="muted">${register ? "Sua estante e sua comunidade começam aqui." : "Suas leituras e seus clubes estão à sua espera."}</p>
+          ${hasInvite ? '<p class="notice">Entre ou crie uma conta para usar o convite do clube.</p>' : ""}
           <form class="form" data-form="auth">
             ${register ? `<div class="field"><label for="auth-name">Nome</label><input class="input" id="auth-name" name="name" autocomplete="name" required minlength="2" placeholder="Como podemos chamar você?" /></div>` : ""}
             <div class="field"><label for="auth-email">E-mail</label><input class="input" id="auth-email" name="email" type="email" autocomplete="email" required placeholder="voce@email.com" /></div>

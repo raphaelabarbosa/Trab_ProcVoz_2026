@@ -251,6 +251,12 @@ p { line-height: 1.72; }
 .profile-library .history-book-card { min-width: 0; gap: 20px; }
 .profile-library .history-book-card h3 { overflow-wrap: break-word; word-break: normal; line-height: 1.23; }
 .skoob-import { min-width: 0; }
+.profile-wishlist { min-width: 0; }
+.profile-wishlist .grid { grid-template-columns: minmax(0, 1fr); }
+.profile-wishlist .history-book-card { min-width: 0; overflow-wrap: anywhere; }
+.upcoming-meeting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.upcoming-meeting p { margin-bottom: 0; }
+.agenda-list { display: grid; gap: 12px; }
 .skoob-session { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 14px; }
 .skoob-session summary { cursor: pointer; color: var(--brand); font-weight: 700; }
 .skoob-session .form { margin-top: 15px; }

@@ -42,10 +42,21 @@ Os testes não acessam a internet: o `conftest.py` substitui a busca do Open Lib
 Para os testes JavaScript:
 
 ```bash
-node --test tests/test_draw.mjs tests/test_autocomplete.mjs tests/test_state.mjs
+node --test tests/*.mjs
 ```
 
 No Windows, para isolar do banco local, use `.\.venv311\Scripts\python.exe -m pytest tests/test_selection.py tests/test_completion.py tests/test_group_admin.py tests/test_open_library.py -q`.
 
 O teste de fumaça depende da conta `ana@example.com`; mantenha `BOOKCLUB_SEED_DEMO=1` (padrão) ao rodá-lo.
+
+### Navegador
+
+Com Chrome instalado, rode o teste de ponta a ponta com um banco temporário:
+
+```bash
+python -m pip install playwright
+python -m tests.smoke_browser
+```
+
+O teste cobre chat em duas sessões, calendário, presença, exportação, convites e lista **Quero ler**. As respostas externas do Open Library e do Skoob são simuladas para tornar o teste repetível.
 

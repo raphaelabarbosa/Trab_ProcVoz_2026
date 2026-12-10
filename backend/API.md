@@ -15,6 +15,11 @@ Base local: `http://127.0.0.1:8000`.
 - `GET /api/users/me/cycle-reviews` — avaliações de ciclos feitas pelo próprio usuário, com livro e clube.
 - `POST /api/users/me/read-books/{book_id}`
 - `DELETE /api/users/me/read-books/{book_id}`
+- `POST /api/users/me/read-books/import-skoob-public` — importa livros lidos de um perfil público por `username`.
+- `POST /api/users/me/read-books/import-skoob` — importa livros lidos usando o `token` da sessão Skoob do usuário.
+- `GET /api/users/me/wishlist` — livros da lista pessoal **Quero ler**.
+- `PUT /api/users/me/wishlist/{book_id}` — guarda um livro ainda não lido.
+- `DELETE /api/users/me/wishlist/{book_id}` — remove o livro da lista.
 
 ## Catálogo
 
@@ -32,15 +37,18 @@ Base local: `http://127.0.0.1:8000`.
 - `POST /api/groups/{group_id}/join` — entrada em clube público.
 - `GET /api/groups/{group_id}`
 - `PUT /api/groups/{group_id}/fixed-themes` — somente o organizador de um clube fixo; envia `{"fixed_theme_ids":[1,2]}`. Exige pelo menos um tema válido e distinto. Não modifica a leitura em andamento.
-- `GET /api/groups/{group_id}/messages` — mensagens disponíveis aos membros, inclusive quando o chat está desativado.
+- `GET /api/groups/{group_id}/messages` — mensagens disponíveis aos membros, inclusive quando o chat está desativado. Use `after_id` para mensagens novas ou `before_id` para mensagens anteriores.
 - `POST /api/groups/{group_id}/messages` — envia `{"content": "..."}`; retorna `403` para membros quando o chat está desativado ou o membro está silenciado. O organizador pode enviar mesmo com o chat desativado.
 - `PUT /api/groups/{group_id}/chat` — somente o organizador; envia `{"enabled": true}` ou `false` para permitir ou impedir novos envios dos demais membros.
 - `PUT /api/groups/{group_id}/members/{member_id}/chat-mute` — somente o organizador; envia `{"muted": true}` ou `false` para silenciar ou reativar um membro. O organizador não pode ser silenciado (`409`); um membro ausente retorna `404`.
-- `GET /api/groups/{group_id}/polls` — últimas 100 enquetes do chat, suas opções e votos dos membros atuais.
+- `GET /api/groups/{group_id}/polls` — últimas 100 enquetes do chat, suas opções e votos dos membros atuais. Envie `message_ids` para consultar enquetes de mensagens específicas.
 - `POST /api/groups/{group_id}/polls` — organizador cria uma enquete, mesmo com o chat desativado: `{"question":"...","options":["...","..."],"multiple":false}`. São aceitas de 2 a 12 opções distintas.
 - `PUT /api/groups/{group_id}/polls/{poll_id}/vote` — membro substitui suas escolhas com `{"option_ids":[...]}`; uma lista vazia retira o voto.
-- `GET /api/groups/{group_id}/events` — eventos do clube com respostas dos membros.
-- `POST /api/groups/{group_id}/events` — organizador cria evento com `title`, `description` e `starts_at` (data e hora locais, por exemplo `2026-12-10T18:30`, sem fuso).
+- `GET /api/groups/events/upcoming` — próximos cinco encontros dos clubes do usuário.
+- `GET /api/groups/{group_id}/events` — eventos do clube com respostas dos membros e horário em UTC no campo `starts_at_utc`.
+- `POST /api/groups/{group_id}/events` — organizador cria evento com `title`, `description` e `starts_at` (data e hora locais, por exemplo `2026-12-10T18:30`). Aceita também `time_zone` (fuso IANA), `cycle_id`, `location` e `duration_minutes`.
+- `PUT /api/groups/{group_id}/events/{event_id}` — organizador edita um encontro futuro.
+- `POST /api/groups/{group_id}/events/{event_id}/cancel` — organizador cancela um encontro futuro, preservando seu registro.
 - `PUT /api/groups/{group_id}/events/{event_id}/response` — membro registra ou altera sua resposta: `{"response":"going"}`, `"not_going"` ou `"maybe"`.
 - `DELETE /api/groups/{group_id}` — somente o organizador; exclui o clube, suas associações, ciclos e progressos. Retorna `204`, preservando contas, catálogo e históricos pessoais.
 - `DELETE /api/groups/{group_id}/members/{member_id}` — somente o organizador; remove um membro e seu acesso ao clube. Retorna `204`; não permite remover o próprio organizador (`409`). Um membro ausente retorna `404`.

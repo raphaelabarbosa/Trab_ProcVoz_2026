@@ -29,6 +29,10 @@ if [ ! -x "$VENV_PYTHON" ] || ! "$VENV_PYTHON" -c "import fastapi, uvicorn, http
 fi
 
 # Inicializa banco local
+if ! "$VENV_PYTHON" -c "from zoneinfo import ZoneInfo; ZoneInfo('America/Sao_Paulo')" 2>/dev/null; then
+    "$VENV_PYTHON" -m pip install tzdata
+fi
+
 if [ ! -f "./database/library.db" ]; then
     echo "Inicializando banco local..."
     "$VENV_PYTHON" ./database/init_db.py

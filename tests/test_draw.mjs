@@ -58,7 +58,7 @@ test("calendar displays events by day with expandable details and attendance", (
   assert.match(html, /14\/02\/2027 às 19:30/);
   assert.match(html, /data-event-response="maybe"[^>]*aria-pressed="true"/);
   assert.match(html, /Adicionar evento/);
-  assert.match(eventModal(), /datetime-local/);
+  assert.match(eventModal({ ...group, id: 1 }), /datetime-local/);
   group.my_role = "member";
   assert.doesNotMatch(groupView({ group, user: { id: 1 }, activeTab: "calendar", calendarMonth: "2027-02", events }), /Adicionar evento/);
 });

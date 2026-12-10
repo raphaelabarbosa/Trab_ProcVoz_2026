@@ -4,11 +4,10 @@ import re
 
 import httpx
 
-from .skoob import SkoobUnavailableError, _extract_items, _normalize_read_book
+from .skoob import SkoobUnavailableError, fetch_bookshelf
 
 
 PROFILE_URL = "https://www.skoob.com.br/usuario/{username}"
-BOOKSHELF_URL = "https://prd-api.skoob.com.br/api/v1/bookshelf"
 
 
 class SkoobPublicProfileError(RuntimeError):
@@ -23,6 +22,10 @@ def fetch_public_read_books(username: str) -> list[dict]:
         profile = httpx.get(PROFILE_URL.format(username=handle), timeout=15.0, follow_redirects=True)
         profile.raise_for_status()
     except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429 or exc.response.status_code >= 500:
+            raise SkoobUnavailableError("O Skoob está temporariamente indisponível.") from exc
+        if exc.response.status_code in (401, 403):
+            raise SkoobPublicProfileError("O Skoob restringiu o acesso ao perfil. Use a importação com sua sessão.") from exc
         raise SkoobPublicProfileError("Não foi possível acessar esse perfil público do Skoob.") from exc
     except httpx.RequestError as exc:
         raise SkoobUnavailableError("Não foi possível acessar o Skoob agora.") from exc
@@ -38,19 +41,8 @@ def fetch_public_read_books(username: str) -> list[dict]:
     if not user_id:
         raise SkoobPublicProfileError("O perfil não está público ou não expõe uma estante importável.")
 
-    try:
-        response = httpx.get(
-            BOOKSHELF_URL,
-            params={"page": 1, "limit": 100, "bookshelf_type": "book", "user_id": user_id, "filter": "read", "search_type": "title"},
-            headers={"Accept": "application/json"},
-            timeout=20.0,
-        )
-        if response.status_code in (401, 403):
-            raise SkoobPublicProfileError("A estante desse perfil é privada.")
-        response.raise_for_status()
-        items = _extract_items(response.json())
-    except SkoobPublicProfileError:
-        raise
-    except (httpx.HTTPError, ValueError) as exc:
-        raise SkoobUnavailableError("Não foi possível consultar a estante pública agora.") from exc
-    return [book for item in items if (book := _normalize_read_book(item))]
+    return fetch_bookshelf(
+        user_id, {"Accept": "application/json"},
+        SkoobPublicProfileError("A estante desse perfil é privada."),
+        page_size=100,
+    )

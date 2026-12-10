@@ -1,12 +1,13 @@
-import { endpoints, session } from "./api.js?v=20261210.6";
-import { resetGroupSelection, resetPrivateState, state } from "./state.js?v=20261210.5";
+import { endpoints, session } from "./api.js?v=20261210.10";
+import { resetGroupSelection, resetPrivateState, state } from "./state.js?v=20261210.10";
 import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261210.8";
+import { eventCalendar, eventLocalValue } from "./calendar.js";
 import { drawBook } from "./draw.js?v=20261029.1";
-import { authView } from "./views/auth.js?v=20261111.1";
-import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261210.4";
-import { administrationModal, chatMessagesView, chatPermissions, eventModal, fixedThemesModal, groupView, pollModal } from "./views/group.js?v=20261210.6";
-import { bookDetailModal, exploreView } from "./views/explore.js?v=20261111.2";
-import { profileView } from "./views/profile.js?v=20261210.5";
+import { authView } from "./views/auth.js?v=20261210.10";
+import { createGroupModal, dashboardView, joinCodeModal, shareInviteModal } from "./views/dashboard.js?v=20261210.10";
+import { administrationModal, cancelEventModal, chatMessagesView, chatPermissions, eventModal, fixedThemesModal, groupView, pollModal } from "./views/group.js?v=20261210.10";
+import { bookDetailModal, exploreView } from "./views/explore.js?v=20261210.10";
+import { profileView } from "./views/profile.js?v=20261210.10";
 import { helpView } from "./views/help.js?v=20261210.8";
 import { bindExternalAutocomplete, selectAutocompleteOption } from "./autocomplete.js?v=20261111.2";
 
@@ -16,20 +17,44 @@ let chatRefreshTimer = null;
 let chatLoading = false;
 let chatGeneration = 0;
 let eventsGeneration = 0;
+let chatAfterId = 0;
+let chatHasOlder = false;
+
+function isGroupTab(groupId, tab) {
+  const current = route();
+  return state.user && current.name === "group" && current.id === groupId &&
+    state.currentGroup?.id === groupId && state.groupTab === tab;
+}
 
 function stopChatRefresh() {
   clearInterval(chatRefreshTimer);
   chatRefreshTimer = null;
   chatGeneration += 1;
   chatLoading = false;
+  chatAfterId = 0;
+  chatHasOlder = false;
 }
 
-function paintChatMessages() {
+function mergeChatMessages(incoming) {
+  const messages = new Map(state.groupMessages.map((message) => [message.id, message]));
+  incoming.forEach((message) => messages.set(message.id, message));
+  state.groupMessages = [...messages.values()].sort((a, b) => a.id - b.id);
+}
+
+function paintChatMessages(prepending = false) {
   const list = document.querySelector("[data-chat-messages]");
   if (!list) return;
+  const previousHeight = list.scrollHeight;
+  const previousTop = list.scrollTop;
   const followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   list.innerHTML = chatMessagesView(state.groupMessages, state.user.id, state.groupMessagesLoading, state.groupPolls);
-  if (followLatest) list.scrollTop = list.scrollHeight;
+  if (prepending) list.scrollTop = previousTop + list.scrollHeight - previousHeight;
+  else if (followLatest) list.scrollTop = list.scrollHeight;
+  const older = document.querySelector('[data-action="older-chat"]');
+  if (older) {
+    if (!chatHasOlder && document.activeElement === older) list.focus({ preventScroll: true });
+    older.hidden = !chatHasOlder;
+  }
 }
 
 function updateChatPermissions(group) {
@@ -59,24 +84,23 @@ async function loadChatMessages(groupId) {
     const group = await endpoints.group(groupId);
     if (generation !== chatGeneration || route().name !== "group" || route().id !== groupId || state.groupTab !== "chat") return;
     updateChatPermissions(group);
-    let afterId = state.groupMessages.at(-1)?.id || 0;
     let changed = false;
     let incoming;
     do {
-      incoming = await endpoints.groupMessages(groupId, afterId);
+      incoming = await endpoints.groupMessages(groupId, chatAfterId);
       if (generation !== chatGeneration || route().name !== "group" || route().id !== groupId || state.groupTab !== "chat") return;
       if (incoming.length) {
-        const messages = new Map(state.groupMessages.map((message) => [message.id, message]));
-        incoming.forEach((message) => messages.set(message.id, message));
-        state.groupMessages = [...messages.values()].sort((a, b) => a.id - b.id).slice(-100);
-        afterId = incoming.at(-1).id;
+        if (chatAfterId === 0 && incoming.length === 100) chatHasOlder = true;
+        mergeChatMessages(incoming);
+        chatAfterId = incoming.at(-1).id;
         changed = true;
       }
     } while (incoming.length === 100);
     const polls = await endpoints.groupPolls(groupId);
     if (generation !== chatGeneration || route().name !== "group" || route().id !== groupId || state.groupTab !== "chat") return;
-    if (JSON.stringify(polls) !== JSON.stringify(state.groupPolls)) changed = true;
-    state.groupPolls = polls;
+    const previousPolls = JSON.stringify(state.groupPolls);
+    mergeChatPolls(polls);
+    if (JSON.stringify(state.groupPolls) !== previousPolls) changed = true;
     const wasLoading = state.groupMessagesLoading;
     state.groupMessagesLoading = false;
     if (changed || wasLoading) paintChatMessages();
@@ -95,16 +119,47 @@ async function loadChatMessages(groupId) {
 }
 
 
+function mergeChatPolls(polls) {
+  const existing = new Map(state.groupPolls.map((poll) => [poll.id, poll]));
+  polls.forEach((poll) => existing.set(poll.id, poll));
+  state.groupPolls = [...existing.values()];
+}
+
+async function loadOlderMessages(groupId, button) {
+  const beforeId = state.groupMessages[0]?.id;
+  if (!beforeId || button.disabled) return;
+  const generation = chatGeneration;
+  button.disabled = true;
+  try {
+    const older = await endpoints.olderGroupMessages(groupId, beforeId);
+    if (generation !== chatGeneration || !isGroupTab(groupId, "chat")) return;
+    const pollMessages = older.filter((message) => message.poll_id).map((message) => message.id);
+    if (pollMessages.length) {
+      const polls = await endpoints.groupPolls(groupId, pollMessages);
+      if (generation !== chatGeneration || !isGroupTab(groupId, "chat")) return;
+      mergeChatPolls(polls);
+    }
+    chatHasOlder = older.length === 100;
+    mergeChatMessages(older);
+    paintChatMessages(true);
+  } catch (error) {
+    if (generation === chatGeneration) toast(error.message, "error");
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
+}
+
 function route() {
   const raw = location.hash.replace(/^#\/?/, "");
-  const [first = "", second = ""] = raw.split("/");
+  const [first = "", second = "", tab = "", month = "", eventId = ""] = raw.split("/");
   if (first === "clubs") return { name: "clubs" };
   if (first === "explore") return { name: "explore" };
   if (first === "profile") return { name: "profile" };
   if (first === "help" || ["help-clubs", "help-themes", "help-history", "help-reading"].includes(first)) {
     return { name: "help", section: first === "help" ? "" : first };
   }
-  if (first === "group" && Number(second)) return { name: "group", id: Number(second) };
+  if (first === "invite" && /^[a-z0-9-]{4,64}$/i.test(second)) return { name: "invite", code: second };
+  if (first === "group" && Number(second)) return { name: "group", id: Number(second), tab, month, eventId: Number(eventId) || null };
   return { name: "home" };
 }
 
@@ -114,12 +169,26 @@ async function loadPrivateSummary() {
 }
 
 
-function renderAuth() {
-  app.innerHTML = authView({ mode: state.authMode, themes: state.themes });
+async function loadPersonalBooks() {
+  const userId = state.user?.id;
+  if (!userId) return;
+  const [readBooks, wishBooks] = await Promise.all([endpoints.readBooks(), endpoints.wishlist()]);
+  if (state.user?.id !== userId) return;
+  state.readBooks = readBooks;
+  state.wishBooks = wishBooks;
+  const readIds = new Set(readBooks.map((book) => book.id));
+  state.externalBooks = state.externalBooks.map((book) => book.local_book_id
+    ? { ...book, already_read: readIds.has(book.local_book_id) }
+    : book);
 }
 
 
-function renderDashboard(clubsOnly = false) {
+function renderAuth() {
+  app.innerHTML = authView({ mode: state.authMode, themes: state.themes, hasInvite: route().name === "invite" });
+}
+
+
+function renderDashboard(clubsOnly = false, upcoming = []) {
   app.innerHTML = shell({
     user: state.user,
     active: clubsOnly ? "groups" : "home",
@@ -129,6 +198,7 @@ function renderDashboard(clubsOnly = false) {
       featuredGroup: state.dashboardFeaturedGroup,
       readBookCount: state.readBooks.length,
       clubsOnly,
+      upcoming,
     }),
   });
 }
@@ -141,6 +211,7 @@ function renderExplore() {
       books: state.books,
       themes: state.themes,
       readBooks: state.readBooks,
+      wishBooks: state.wishBooks,
       query: state.catalogQuery,
       themeId: state.catalogThemeId,
       externalBooks: state.externalBooks,
@@ -154,7 +225,7 @@ function renderGroup() {
   app.innerHTML = shell({
     user: state.user,
     active: "groups",
-    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview, drawnBook: state.drawnBook, activeTab: state.groupTab, messages: state.groupMessages, messagesLoading: state.groupMessagesLoading, polls: state.groupPolls, events: state.groupEvents, eventsLoading: state.eventsLoading, calendarMonth: state.calendarMonth, calendarEventId: state.calendarEventId }),
+    content: groupView({ group: state.currentGroup, user: state.user, preview: state.selectionPreview, drawnBook: state.drawnBook, activeTab: state.groupTab, messages: state.groupMessages, messagesLoading: state.groupMessagesLoading, hasOlderMessages: chatHasOlder, polls: state.groupPolls, events: state.groupEvents, eventsLoading: state.eventsLoading, calendarMonth: state.calendarMonth, calendarEventId: state.calendarEventId }),
   });
 }
 
@@ -240,6 +311,8 @@ function renderProfile() {
       user: state.user,
       themes: state.themes,
       readBooks: filtered,
+      readBookCount: state.readBooks.length,
+      wishBooks: state.wishBooks,
       reviews: state.cycleReviews,
       filterThemeId: state.profileFilterThemeId,
       externalBooks: state.externalBooks,
@@ -252,12 +325,12 @@ function renderExternalResults() {
   const page = route().name;
   if (page === "profile") renderProfile();
   else if (page === "explore") renderExplore();
-  else renderDashboard(false);
 }
 
 
 async function renderRoute() {
   stopChatRefresh();
+  if (document.querySelector("#modal-root [role=dialog]")) closeModal();
   eventsGeneration += 1;
   if (!state.user) {
     renderAuth();
@@ -268,24 +341,37 @@ async function renderRoute() {
   try {
     if (current.name === "home") {
       app.innerHTML = shell({ user: state.user, active: "home", content: loading() });
-      state.readBooks = await endpoints.readBooks();
       const mine = state.groups.filter((group) => group.my_role).slice(0, 8);
-      const details = await Promise.allSettled(mine.map((group) => endpoints.group(group.id)));
+      const [readBooks, upcoming, details] = await Promise.all([
+        endpoints.readBooks(),
+        endpoints.upcomingEvents().catch(() => []),
+        Promise.allSettled(mine.map((group) => endpoints.group(group.id))),
+      ]);
+      if (!state.user || route().name !== "home") return;
+      state.readBooks = readBooks;
       state.dashboardFeaturedGroup = details
         .filter((result) => result.status === "fulfilled")
         .map((result) => result.value)
         .find((group) => group.current_cycle && !group.current_cycle.is_closed) || null;
-      renderDashboard(false);
+      renderDashboard(false, upcoming);
       return;
     }
     if (current.name === "clubs") {
       renderDashboard(true);
       return;
     }
+    if (current.name === "invite") {
+      renderDashboard(true);
+      modal(joinCodeModal(current.code));
+      return;
+    }
     if (current.name === "profile") {
       app.innerHTML = shell({ user: state.user, active: "profile", content: loading() });
-      [state.readBooks, state.cycleReviews] = await Promise.all([endpoints.readBooks(), endpoints.cycleReviews()]);
-      renderProfile();
+      const [reviews] = await Promise.all([endpoints.cycleReviews(), loadPersonalBooks()]);
+      if (state.user && route().name === "profile") {
+        state.cycleReviews = reviews;
+        renderProfile();
+      }
       return;
     }
     if (current.name === "help") {
@@ -295,9 +381,14 @@ async function renderRoute() {
     }
     if (current.name === "explore") {
       app.innerHTML = shell({ user: state.user, active: "explore", content: loading() });
-      state.readBooks = await endpoints.readBooks();
-      state.books = await endpoints.books({ search: state.catalogQuery, theme_id: state.catalogThemeId });
-      renderExplore();
+      const [books] = await Promise.all([
+        endpoints.books({ search: state.catalogQuery, theme_id: state.catalogThemeId }),
+        loadPersonalBooks(),
+      ]);
+      if (state.user && route().name === "explore") {
+        state.books = books;
+        renderExplore();
+      }
       return;
     }
     if (current.name === "group") {
@@ -308,7 +399,16 @@ async function renderRoute() {
       state.groupEvents = [];
       state.calendarMonth = currentMonth();
       state.calendarEventId = null;
-      showUpdatedGroup(await endpoints.group(current.id));
+      const group = await endpoints.group(current.id);
+      const active = route();
+      if (!state.user || active.name !== "group" || active.id !== current.id || active.tab !== current.tab ||
+          active.month !== current.month || active.eventId !== current.eventId) return;
+      showUpdatedGroup(group);
+      if (current.tab === "calendar") {
+        if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(current.month)) state.calendarMonth = current.month;
+        state.calendarEventId = current.eventId;
+        activateGroupTab("calendar");
+      }
     }
   } catch (error) {
     toast(error.message, "error");
@@ -438,8 +538,8 @@ document.addEventListener("click", async (event) => {
   if (removeRead) {
     try {
       await endpoints.removeReadBook(Number(removeRead.dataset.removeReadBook));
-      state.readBooks = await endpoints.readBooks();
-      route().name === "explore" ? renderExplore() : renderProfile();
+      await loadPersonalBooks();
+      renderExternalResults();
       toast("Livro removido do histórico.");
     } catch (error) { toast(error.message, "error"); }
     return;
@@ -448,7 +548,39 @@ document.addEventListener("click", async (event) => {
   const bookDetail = event.target.closest("[data-book-detail]");
   if (bookDetail) {
     const book = state.books.find((item) => item.id === Number(bookDetail.dataset.bookDetail));
-    if (book) modal(bookDetailModal(book, state.readBooks.some((item) => item.id === book.id)));
+    if (book) modal(bookDetailModal(book, state.readBooks.some((item) => item.id === book.id), state.wishBooks.some((item) => item.id === book.id)));
+    return;
+  }
+
+  const wishButton = event.target.closest("[data-save-wish], [data-save-external-wish], [data-remove-wish]");
+  if (wishButton && state.user) {
+    const userId = state.user.id;
+    const externalBook = state.externalBooks[Number(wishButton.dataset.saveExternalWish)];
+    const removing = wishButton.hasAttribute("data-remove-wish");
+    let bookId = Number(wishButton.dataset.saveWish ?? wishButton.dataset.removeWish) || externalBook?.local_book_id;
+    try {
+      wishButton.disabled = true;
+      if (!bookId && externalBook) {
+        bookId = (await endpoints.importExternalBook(externalBook)).id;
+        if (state.user?.id !== userId) return;
+        state.externalBooks = state.externalBooks.map((book) => book.external_id === externalBook.external_id
+          ? { ...book, local_book_id: bookId, already_imported: true }
+          : book);
+      }
+      if (!bookId) return;
+      if (removing) await endpoints.removeWishBook(bookId);
+      else await endpoints.saveWishBook(bookId);
+      if (state.user?.id !== userId) return;
+      await loadPersonalBooks();
+      if (state.user?.id !== userId) return;
+      if (wishButton.closest("[role='dialog']") && wishButton.isConnected) closeModal();
+      renderExternalResults();
+      toast(removing ? "Livro removido da lista." : "Livro salvo na lista Quero ler.");
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      if (wishButton.isConnected) wishButton.disabled = false;
+    }
     return;
   }
 
@@ -458,9 +590,9 @@ document.addEventListener("click", async (event) => {
     try {
       addRead.disabled = true;
       await endpoints.addReadBook(bookId);
-      state.readBooks = await endpoints.readBooks();
-      closeModal();
-      route().name === "explore" ? renderExplore() : renderProfile();
+      await loadPersonalBooks();
+      if (addRead.closest("[role='dialog']") && addRead.isConnected) closeModal();
+      renderExternalResults();
       toast("Livro adicionado ao seu histórico.");
     } catch (error) {
       addRead.disabled = false;
@@ -478,7 +610,7 @@ document.addEventListener("click", async (event) => {
       importBook.disabled = true;
       const imported = await endpoints.importExternalBook(book);
       await endpoints.addReadBook(imported.id);
-      [state.books, state.readBooks] = await Promise.all([endpoints.books(), endpoints.readBooks()]);
+      [state.books] = await Promise.all([endpoints.books(), loadPersonalBooks()]);
       state.externalBooks[index] = {
         ...book,
         already_imported: true,
@@ -518,6 +650,21 @@ document.addEventListener("click", async (event) => {
     modal(fixedThemesModal(state.currentGroup, state.themes));
   } else if (action === "join-code") {
     modal(joinCodeModal());
+  } else if (action === "share-invite" && state.currentGroup?.my_role === "host" && state.currentGroup.invite_code) {
+    const link = new URL(location.href);
+    link.hash = `/invite/${encodeURIComponent(state.currentGroup.invite_code)}`;
+    modal(shareInviteModal(link.href));
+  } else if (action === "copy-invite") {
+    const input = document.querySelector("#share-invite-link");
+    if (!input) return;
+    try {
+      await navigator.clipboard.writeText(input.value);
+      toast("Link copiado.");
+    } catch {
+      input.focus();
+      input.select();
+      toast("Selecione e copie o link do convite.");
+    }
   } else if (action === "close-modal") {
     closeModal();
   } else if (action === "create-poll" && state.currentGroup?.my_role === "host") {
@@ -531,7 +678,21 @@ document.addEventListener("click", async (event) => {
     }
     if (count + 1 >= 12) event.target.closest("button").disabled = true;
   } else if (action === "create-event" && state.currentGroup?.my_role === "host") {
-    modal(eventModal());
+    modal(eventModal(state.currentGroup));
+  } else if (action === "edit-event" || action === "cancel-event" || action === "download-event") {
+    const scheduled = state.groupEvents.find((item) => item.id === state.calendarEventId);
+    if (!scheduled || scheduled.canceled_at) return;
+    if (action === "download-event") {
+      const content = eventCalendar(scheduled, location.hostname);
+      const url = URL.createObjectURL(new Blob([content], { type: "text/calendar;charset=utf-8" }));
+      const link = Object.assign(document.createElement("a"), { href: url, download: `bookclub-evento-${scheduled.id}.ics` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } else if (state.currentGroup?.my_role === "host") {
+      modal(action === "edit-event" ? eventModal(state.currentGroup, scheduled) : cancelEventModal(state.currentGroup, scheduled));
+    }
+  } else if (action === "older-chat" && state.currentGroup) {
+    await loadOlderMessages(state.currentGroup.id, event.target.closest("button"));
   } else if (action === "delete-group" && state.currentGroup?.my_role === "host") {
     modal(administrationModal(state.currentGroup));
   } else if (action === "toggle-chat" && state.currentGroup?.my_role === "host") {
@@ -657,21 +818,30 @@ document.addEventListener("submit", async (event) => {
         toast("Enquete publicada.");
         break;
       }
-      case "create-event": {
-        const groupId = state.currentGroup.id;
-        const created = await endpoints.createGroupEvent(groupId, {
+      case "create-event":
+      case "cancel-event": {
+        const groupId = Number(form.dataset.groupId);
+        const eventId = Number(form.dataset.eventId);
+        const canceling = form.dataset.form === "cancel-event";
+        const payload = {
           title: data.get("title"), description: data.get("description"), starts_at: data.get("starts_at"),
-        });
-        closeModal();
-        if (route().name === "group" && route().id === groupId && state.groupTab === "calendar") {
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          location: data.get("location"), duration_minutes: Number(data.get("duration_minutes")),
+          cycle_id: Number(data.get("cycle_id")) || null,
+        };
+        const saved = canceling ? await endpoints.cancelGroupEvent(groupId, eventId)
+          : eventId ? await endpoints.updateGroupEvent(groupId, eventId, payload)
+          : await endpoints.createGroupEvent(groupId, payload);
+        if (form.isConnected) closeModal();
+        if (isGroupTab(groupId, "calendar")) {
           eventsGeneration += 1;
           state.eventsLoading = false;
-          state.groupEvents = [...state.groupEvents, created];
-          state.calendarMonth = created.starts_at.slice(0, 7);
-          state.calendarEventId = created.id;
+          state.groupEvents = [...state.groupEvents.filter((item) => item.id !== saved.id), saved];
+          state.calendarMonth = eventLocalValue(saved).slice(0, 7);
+          state.calendarEventId = saved.id;
           renderGroup();
         }
-        toast("Evento criado.");
+        toast(canceling ? "Evento cancelado." : eventId ? "Evento atualizado." : "Evento criado.");
         break;
       }
       case "delete-group": {
@@ -714,8 +884,8 @@ document.addEventListener("submit", async (event) => {
         state.user = await endpoints.me();
         await loadPrivateSummary();
         state.authMode = "login";
-        location.hash = "#/";
-        await renderRoute();
+        if (route().name === "invite" || route().name === "home") await renderRoute();
+        else location.hash = "#/";
         toast(wasRegister ? "Conta criada." : "Login realizado.");
         break;
       }
@@ -751,7 +921,8 @@ document.addEventListener("submit", async (event) => {
         const group = await endpoints.joinByCode(data.get("invite_code"));
         closeModal();
         await loadPrivateSummary();
-        location.hash = `#/group/${group.id}`;
+        if (route().name === "invite") location.replace(`#/group/${group.id}`);
+        else location.hash = `#/group/${group.id}`;
         toast("Você entrou no clube.");
         break;
       }
@@ -777,14 +948,15 @@ document.addEventListener("submit", async (event) => {
         const content = String(data.get("content") || "").trim();
         if (!groupId || !content || state.groupTab !== "chat") break;
         const message = await endpoints.postGroupMessage(groupId, content);
-        if (route().name === "group" && route().id === groupId && state.groupTab === "chat") {
-          if (!state.groupMessages.some((item) => item.id === message.id)) state.groupMessages.push(message);
-          state.groupMessages.sort((a, b) => a.id - b.id);
-          state.groupMessages = state.groupMessages.slice(-100);
+        if (isGroupTab(groupId, "chat")) {
+          mergeChatMessages([message]);
           state.groupMessagesLoading = false;
-          form.reset();
+          if (form.isConnected) {
+            if (String(form.elements.content.value).trim() === content) form.reset();
+            form.querySelector("textarea")?.focus();
+          }
           paintChatMessages();
-          form.querySelector("textarea")?.focus();
+          loadChatMessages(groupId);
         }
         break;
       }
@@ -817,9 +989,14 @@ document.addEventListener("submit", async (event) => {
         const result = form.dataset.form === "import-skoob-public"
           ? await endpoints.importSkoobPublic(String(data.get("username") || "").trim())
           : await endpoints.importSkoobSession(String(data.get("token") || "").trim());
-        [state.books, state.readBooks] = await Promise.all([endpoints.books(), endpoints.readBooks()]);
-        renderProfile();
-        toast(`${result.marked_read || 0} livro(s) importado(s) do Skoob. ${result.found || 0} encontrado(s).`);
+        [state.books] = await Promise.all([endpoints.books(), loadPersonalBooks()]);
+        renderExternalResults();
+        const details = [
+          `${result.marked_read} livro(s) importado(s) do Skoob.`,
+          result.already_read ? `${result.already_read} já no histórico.` : "",
+          result.skipped ? `${result.skipped} sem número de páginas.` : "",
+        ];
+        toast(details.filter(Boolean).join(" "));
         break;
       }
       case "catalog-search": {

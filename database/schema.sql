@@ -54,6 +54,19 @@ CREATE TABLE IF NOT EXISTS user_read_books (
     PRIMARY KEY (user_id, book_id)
 );
 
+CREATE TABLE IF NOT EXISTS user_wishlist (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, book_id)
+);
+
+CREATE TRIGGER IF NOT EXISTS clear_wishlist_on_read
+AFTER INSERT ON user_read_books
+BEGIN
+    DELETE FROM user_wishlist WHERE user_id=NEW.user_id AND book_id=NEW.book_id;
+END;
+
 CREATE TABLE IF NOT EXISTS reading_groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -118,7 +131,12 @@ CREATE TABLE IF NOT EXISTS group_events (
     group_id INTEGER NOT NULL REFERENCES reading_groups(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     description TEXT NOT NULL,
-    starts_at TEXT NOT NULL
+    starts_at TEXT NOT NULL,
+    time_zone TEXT,
+    cycle_id INTEGER REFERENCES reading_cycles(id) ON DELETE SET NULL,
+    location TEXT NOT NULL DEFAULT '',
+    duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK(duration_minutes BETWEEN 15 AND 480),
+    canceled_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS group_event_responses (

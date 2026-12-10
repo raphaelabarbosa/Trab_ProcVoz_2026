@@ -5,7 +5,8 @@ O desenvolvimento local usa SQLite em `database/library.db`. O arquivo é gerado
 ## Arquivos
 
 - `schema.sql`: esquema relacional.
-- `seed.sql`: temas e catálogo inicial.
+- `themes.sql`: temas adicionados tanto na criação quanto na migração do banco.
+- `seed.sql`: catálogo inicial.
 - `init_db.py`: cria o banco, aplica esquema/seed e, opcionalmente, as contas e os dados de demonstração, incluindo o perfil de apresentação `apresentacao@example.com` (senha `demo1234`).
 
 ## Configuração
