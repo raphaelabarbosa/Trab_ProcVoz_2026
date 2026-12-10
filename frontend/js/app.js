@@ -1,12 +1,13 @@
-import { endpoints, session } from "./api.js?v=20261210.5";
+import { endpoints, session } from "./api.js?v=20261210.6";
 import { resetGroupSelection, resetPrivateState, state } from "./state.js?v=20261210.5";
-import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261111.1";
+import { celebrateCompletion, closeModal, escapeHtml, loading, modal, shell, toast } from "./ui.js?v=20261210.8";
 import { drawBook } from "./draw.js?v=20261029.1";
 import { authView } from "./views/auth.js?v=20261111.1";
 import { createGroupModal, dashboardView, joinCodeModal } from "./views/dashboard.js?v=20261210.4";
-import { administrationModal, chatMessagesView, chatPermissions, eventModal, fixedThemesModal, groupView, pollModal } from "./views/group.js?v=20261210.5";
+import { administrationModal, chatMessagesView, chatPermissions, eventModal, fixedThemesModal, groupView, pollModal } from "./views/group.js?v=20261210.6";
 import { bookDetailModal, exploreView } from "./views/explore.js?v=20261111.2";
 import { profileView } from "./views/profile.js?v=20261210.5";
+import { helpView } from "./views/help.js?v=20261210.8";
 import { bindExternalAutocomplete, selectAutocompleteOption } from "./autocomplete.js?v=20261111.2";
 
 
@@ -100,6 +101,9 @@ function route() {
   if (first === "clubs") return { name: "clubs" };
   if (first === "explore") return { name: "explore" };
   if (first === "profile") return { name: "profile" };
+  if (first === "help" || ["help-clubs", "help-themes", "help-history", "help-reading"].includes(first)) {
+    return { name: "help", section: first === "help" ? "" : first };
+  }
   if (first === "group" && Number(second)) return { name: "group", id: Number(second) };
   return { name: "home" };
 }
@@ -282,6 +286,11 @@ async function renderRoute() {
       app.innerHTML = shell({ user: state.user, active: "profile", content: loading() });
       [state.readBooks, state.cycleReviews] = await Promise.all([endpoints.readBooks(), endpoints.cycleReviews()]);
       renderProfile();
+      return;
+    }
+    if (current.name === "help") {
+      app.innerHTML = shell({ user: state.user, active: "help", content: helpView() });
+      if (current.section) document.getElementById(current.section)?.scrollIntoView();
       return;
     }
     if (current.name === "explore") {

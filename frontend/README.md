@@ -34,7 +34,7 @@ frontend/
    ├─ draw.js        lógica do sorteio de livros
    ├─ state.js       estado compartilhado
    ├─ ui.js          componentes e helpers de interface
-   └─ views/         telas: auth, dashboard, explore, group e profile
+   └─ views/         telas: auth, dashboard, explore, group, profile e help
 ```
 
 O frontend é servido como arquivos estáticos pelo próprio FastAPI, na mesma origem da API.

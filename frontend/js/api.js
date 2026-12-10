@@ -29,7 +29,7 @@ export async function api(path, options = {}) {
       window.dispatchEvent(new CustomEvent("bookclub:auth-expired"));
     }
     const message = data?.detail || data?.message || `Erro ${response.status}`;
-    throw new Error(Array.isArray(message) ? message.map((x) => x.msg).join("; ") : message);
+    throw new Error(Array.isArray(message) ? message.map((x) => x.msg).join(", ") : message);
   }
   return data;
 }

@@ -230,7 +230,7 @@ export function fixedThemesModal(group, themes) {
   return `<div class="modal-head"><h2>Editar temas fixos</h2></div>
     <form class="form" data-form="fixed-themes" data-group-id="${group.id}">
       ${fixedThemeFields(themes, (group.fixed_themes || []).map((theme) => theme.id))}
-      <p class="small muted">A alteração vale para próximas seleções; a leitura atual permanece igual.</p>
+      <p class="small muted">A alteração vale para próximas seleções. A leitura atual permanece igual.</p>
       <div class="card-actions"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Salvar temas</button></div>
     </form>`;
 }

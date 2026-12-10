@@ -6,6 +6,8 @@ Projeto local de um sistema de clubes de leitura. Usuários podem criar conta, r
 
 Pré-requisito: **Python 3.11** instalado. Se ainda não tiver essa versão, instale pelo PowerShell:
 
+- **Windowns**
+
 ```powershell
 winget install --exact --id Python.Python.3.11
 ```
@@ -15,7 +17,7 @@ Após a instalação, abra um novo terminal. Na raiz do projeto, execute:
 ```powershell
 .\run_local.ps1
 ```
-linux
+- **linux**
 sudo apt install python3.11 python3.11-venv
 ./run_local.sh
 
@@ -35,6 +37,19 @@ Conta de demonstração:
 
 - E-mail: `ana@example.com`
 - Senha: `demo1234`
+
+Perfil para apresentação (dados e interações fictícios):
+
+- E-mail: `apresentacao@example.com`
+- Senha: `demo1234`
+- Inclui três clubes de exemplo, com os modos Preferências, Fixo e Livre, membros, livros e avaliações no histórico, conversa, enquete e eventos.
+- Para apresentar: abra **Clube de Processamento de Voz** para mostrar conversa, enquete, calendário e progresso; no perfil há cinco livros lidos e duas avaliações. Os clubes **Mistério à Meia-Noite** e **Leituras Diversas** demonstram os modos Fixo e Livre.
+
+Para adicionar esse perfil a um banco local já existente, sem apagar os dados atuais, execute na raiz:
+
+```powershell
+python .\database\init_db.py
+```
 
 ## Rodar no servidor (Docker)
 

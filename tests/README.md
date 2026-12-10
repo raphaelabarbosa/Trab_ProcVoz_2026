@@ -15,6 +15,7 @@ Também cobrem conclusão de leitura, inclusão no histórico e rollback em caso
 - `test_state.mjs`: limpeza do estado de seleção e da sessão.
 - `test_open_library.py`: normalização dos resultados e mapeamento de temas do Open Library.
 - `test_api_smoke.py`: health check, login de demonstração e prévia de seleção (usa o banco indicado em `BOOKCLUB_DB_PATH`, com a conta demo; no Docker é um arquivo temporário).
+- `test_demo_seed.py`: perfil de apresentação, dados associados e repetibilidade do seed.
 
 ## Execução
 

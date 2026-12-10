@@ -118,6 +118,7 @@ export function shell({ user, active = "home", content }) {
     ["groups", "Meus clubes", "Clubes", "▣", "#/clubs"],
     ["explore", "Explorar livros", "Livros", "▤", "#/explore"],
     ["profile", "Meu perfil", "Perfil", "◉", "#/profile"],
+    ["help", "Glossário", "Glossário", "?", "#/help"],
   ];
   return `
     <div class="shell">
@@ -137,7 +138,7 @@ export function shell({ user, active = "home", content }) {
         </div>
       </header>
       <main class="main" id="main-content" tabindex="-1">${content}</main>
-      <footer class="site-footer"><span>bookclub<span class="brand-dot">.</span></span><span>Mais histórias. Mais encontros.</span></footer>
+      <footer class="site-footer"><span>bookclub<span class="brand-dot">.</span></span>${active === "help" ? "" : '<a class="footer-help" href="#/help">Glossário</a>'}<span>Mais histórias. Mais encontros.</span></footer>
     </div>`;
 }
 

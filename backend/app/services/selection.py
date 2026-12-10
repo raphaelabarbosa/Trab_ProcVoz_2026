@@ -83,7 +83,7 @@ def resolve_theme(conn: sqlite3.Connection, group: sqlite3.Row) -> tuple[dict | 
     if theme:
         result = {"id": theme["id"], "name": theme["name"], "supporters": theme["supporters"]}
         return result, f"Tema escolhido entre as preferências dos membros ({theme['supporters']} pessoa(s) gostam dele)."
-    return None, "Nenhum membro cadastrou preferências; o cálculo usa tema livre neste ciclo."
+    return None, "Nenhum membro cadastrou preferências. O cálculo usa tema livre neste ciclo."
 
 
 def preview_selection(
@@ -179,7 +179,7 @@ def preview_selection(
         reread_required=True,
         no_catalog_books=False,
         candidates=visible(eligible_rows),
-        reason=reason + " Todos os livros elegíveis já foram lidos por alguém; será necessária uma releitura.",
+        reason=reason + " Todos os livros elegíveis já foram lidos por alguém. Será necessária uma releitura.",
     )
 
 
